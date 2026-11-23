@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Local experiment output
+runs/
+*.db
+*.db-wal
+*.db-shm
+
+# Tooling
+.pytest_cache/
