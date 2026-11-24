@@ -24,21 +24,23 @@
 
 ## 0. 常用命令（M0 / M1 实测）🔒
 
-stdlib 单测与 CPU 冒烟零第三方依赖；M1 的真实量化命令必须用 `.venv/bin/python`。全部从仓库根执行。
+stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真实量化命令必须用 `.venv/bin/python`（Python 3.13 实测）。全部从仓库根执行。
 
 | 目的 | 命令 |
 |---|---|
 | 恢复状态并开工 | `/start`（`.codebuddy/commands/start.md`） |
 | 阶段收尾 | `/end`（`.codebuddy/commands/end.md`） |
 | 阶段切换 | `/end` → `/clear` → `/init` → `/start` |
+| 创建 `.venv` + 装依赖 | `python3 -m venv .venv && .venv/bin/pip install -r requirements-m1.txt` |
 | 跑全部测试 | `python3 -m unittest discover -s tests -t . -v` |
 | 跑单个测试 | `python3 -m unittest tests.test_pipeline.PipelineTest.test_rerun_is_idempotent_for_the_artifact -v` |
 | GPU 测试（显式开关） | `CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v` |
 | M1 全链路 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only` |
+| M1 复用 FP16 基线（不重跑基线） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
 | CPU 四阶段冒烟 | `python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64` |
 | 查冒烟记录条数 | `python3 -c "from core.store import RunStore; print(RunStore('runs/smoke/crucible.db').count())"` |
 
-`-t .` 不可省略（`tests/` 按包导入）。M0/M1 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`）。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6。
+`-t .` 不可省略（`tests/` 按包导入）。M0/M1 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`，cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6。
 
 ## 1. 这个仓库是什么
 
@@ -59,7 +61,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `env/` `api/` `web/` | 仅空 `__init__.py`，M3+ 接入 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
 
-M1 真实验证：`ci/m1_qwen_w4a16.py` + `backends/llmcompressor.py` + `eval/harness.py`；产出在 `runs/m1-qwen3b/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。
+M1 真实验证：`ci/m1_qwen_w4a16.py` + `backends/llmcompressor.py` + `eval/harness.py`；产出在 `runs/m1-qwen3b/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。注意：`env/` 目录仍是 1 行占位；M1 的「环境探测 / VRAM 预算」是 `ci/m1_qwen_w4a16.py` 内联做的，尚未落到 `env/` 层（README 的「M1 起接入」指此内联探测，非 `env/` 模块已实现）。
 
 ### 1.3 代码级不变量（改 schema / hash / store / 产物前必读）
 
