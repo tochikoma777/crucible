@@ -1,0 +1,421 @@
+"""M2: three-way comparison — FP16 baseline vs W4A16 RTN vs W4A16 GPTQ.
+
+All three methods are evaluated under one protocol:
+
+    device_map=auto, max_memory={0:5GiB, cpu:8GiB}, wikitext2 64x512,
+    isolated evaluation process.
+
+Each quantize re-execs into a fresh process because quantization leaves CUDA
+state that breaks a subsequent load. The phases are driven as separate
+invocations (each a fresh process):
+
+    .venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m2-methods
+    .venv/bin/python -m ci.m2_methods --method rtn      --workdir runs/m2-methods
+    .venv/bin/python -m ci.m2_methods --method gptq     --workdir runs/m2-methods
+    .venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
+
+Run ids and artifact refs are threaded between invocations through
+``<workdir>/m2_state.json``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from backends.llmcompressor import LlmCompressorW4A16, WIKITEXT_REVISION
+from backends.prebuilt import PrebuiltAdapter
+from core.store import RunStore
+from eval.harness import PerplexityEvaluator
+from methods.base import ArtifactRef, reference_artifact_dir
+from registry.calibration import CalibrationManifest
+from runners.pipeline import Pipeline, build_context
+
+DEFAULT_MODEL = "Qwen/Qwen2.5-3B-Instruct"
+DEFAULT_REVISION = "aa8e72537993ba99e69dfaafa59ed015b17504d1"
+STATE_FILENAME = "m2_state.json"
+MAX_MEMORY = {0: "5GiB", "cpu": "8GiB"}
+METHODS = ("baseline", "rtn", "gptq", "compare")
+
+
+def _log(message: str) -> None:
+    print(f"[m2] {message}", file=sys.stderr, flush=True)
+
+
+def _env_extra() -> dict[str, Any]:
+    import torch
+    import transformers
+
+    versions = {
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "transformers": transformers.__version__,
+    }
+    try:
+        import compressed_tensors
+        import llmcompressor
+
+        versions["llmcompressor"] = llmcompressor.__version__
+        versions["compressed_tensors"] = compressed_tensors.__version__
+    except Exception:
+        pass
+    if torch.cuda.is_available():
+        versions["gpu"] = torch.cuda.get_device_name(0)
+        versions["gpu_capability"] = list(torch.cuda.get_device_capability(0))
+    return versions
+
+
+def _load_state(workdir: Path) -> dict[str, Any]:
+    path = workdir / STATE_FILENAME
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {}
+
+
+def _save_state(workdir: Path, state: dict[str, Any]) -> None:
+    (workdir / STATE_FILENAME).write_text(
+        json.dumps(state, indent=2, sort_keys=True), encoding="utf-8"
+    )
+
+
+def _method_key(algorithm: str, group_size: int) -> str:
+    """State-key suffix: ``rtn`` / ``gptq`` for the default group, else ``gptq-g64``."""
+    return algorithm if group_size == 128 else f"{algorithm}-g{group_size}"
+
+
+def _recipe(
+    name: str,
+    algorithm: str | None,
+    args: argparse.Namespace,
+    manifest_digest: str,
+) -> dict[str, Any]:
+    recipe: dict[str, Any] = {
+        "name": name,
+        "stages": ["quantize", "validate", "evaluate", "compare"],
+        "calibration": {
+            "dataset": "Salesforce/wikitext",
+            "config": "wikitext-2-raw-v1",
+            "revision": WIKITEXT_REVISION,
+            "split": "train",
+            "samples": args.samples,
+            "seq_len": args.seq_len,
+            "manifest_hash": manifest_digest,
+        },
+        "output": {"format": "compressed-tensors", "dir": "artifacts"},
+    }
+    if algorithm is not None:
+        recipe["scheme"] = {
+            "bits": 4,
+            "group_size": args.group_size,
+            "symmetric": True,
+            "algorithm": algorithm,
+        }
+    return recipe
+
+
+def _manifest(args: argparse.Namespace, workdir: Path) -> tuple[CalibrationManifest, Path]:
+    manifest = CalibrationManifest(
+        dataset="Salesforce/wikitext",
+        config="wikitext-2-raw-v1",
+        revision=WIKITEXT_REVISION,
+        split="train",
+        samples=args.samples,
+        seq_len=args.seq_len,
+        seed=args.seed,
+    )
+    return manifest, manifest.save(workdir / "calibration_manifest.json")
+
+
+def _evaluator(args: argparse.Namespace, isolated: bool) -> PerplexityEvaluator:
+    return PerplexityEvaluator(
+        seq_len=args.seq_len,
+        max_windows=args.ppl_windows,
+        max_new_tokens=args.max_new_tokens,
+        device="auto",
+        max_memory=MAX_MEMORY,
+        isolated=isolated,
+    )
+
+
+def _context(
+    workdir: Path,
+    recipe: dict[str, Any],
+    manifest_path: Path,
+    args: argparse.Namespace,
+    backend: str,
+    env_extra: dict[str, Any],
+):
+    return build_context(
+        workdir=workdir,
+        recipe=recipe,
+        seed=args.seed,
+        model_id=args.model_id,
+        model_revision=args.revision,
+        calibration_manifest=str(manifest_path),
+        backend=backend,
+        env_extra=env_extra,
+    )
+
+
+def _measure_baseline(args: argparse.Namespace, workdir: Path) -> None:
+    """Measure the FP16 baseline through the blackbox prebuilt path."""
+    from huggingface_hub import snapshot_download
+
+    _log("resolving model snapshot")
+    snapshot = Path(
+        snapshot_download(args.model_id, revision=args.revision, local_files_only=False)
+    )
+    manifest, manifest_path = _manifest(args, workdir)
+    recipe = _recipe("qwen2.5-3b-fp16", None, args, manifest.digest)
+    env_extra = _env_extra()
+    store = RunStore(workdir / "crucible.db")
+
+    ref = reference_artifact_dir(
+        snapshot, format="safetensors", produced_by="prebuilt-fp16", visibility="blackbox"
+    )
+    pipeline = Pipeline(
+        store,
+        PrebuiltAdapter(),
+        _context(workdir, recipe, manifest_path, args, "prebuilt", env_extra),
+        evaluator=_evaluator(args, isolated=True),
+    )
+    validated = pipeline.validate(ref)
+    evaluated = pipeline.evaluate(ref, parent_run_id=validated.record.run_id)
+    _log(f"baseline ppl={evaluated.record.metrics.quality.get('ppl')}")
+
+    state = _load_state(workdir)
+    state["baseline_run_id"] = evaluated.record.run_id
+    state["baseline_weight_bytes"] = evaluated.record.metrics.efficiency.get(
+        "weight_bytes"
+    )
+    _save_state(workdir, state)
+    store.close()
+
+
+def _quantize(args: argparse.Namespace, workdir: Path, algorithm: str) -> None:
+    """Quantize with the given algorithm, then re-exec into a fresh process."""
+    key = _method_key(algorithm, args.group_size)
+    manifest, manifest_path = _manifest(args, workdir)
+    recipe = _recipe(f"qwen2.5-3b-w4a16-{key}", algorithm, args, manifest.digest)
+    env_extra = _env_extra()
+    store = RunStore(workdir / "crucible.db")
+    adapter = LlmCompressorW4A16(algorithm=algorithm, group_size=args.group_size)
+    pipeline = Pipeline(
+        store,
+        adapter,
+        _context(workdir, recipe, manifest_path, args, "llmcompressor", env_extra),
+        evaluator=_evaluator(args, isolated=True),
+    )
+    _log(f"quantizing W4A16 ({algorithm.upper()} g{args.group_size})")
+    quantized = pipeline.quantize()
+    assert quantized.artifact is not None
+    ref = quantized.artifact
+    state = _load_state(workdir)
+    state[f"{key}_quantize_seconds"] = quantized.record.metrics.efficiency.get(
+        "elapsed_seconds"
+    )
+    _save_state(workdir, state)
+    phase_path = workdir / f"phase_quantize_{key}.json"
+    phase_path.write_text(
+        json.dumps(
+            {
+                "algorithm": algorithm,
+                "group_size": args.group_size,
+                "quantize_run_id": quantized.record.run_id,
+                "uri": ref.uri,
+                "format": ref.format,
+                "sha256": ref.sha256,
+                "size_bytes": ref.size_bytes,
+                "kind": ref.kind,
+                "produced_by": ref.produced_by,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    store.close()
+    argv = [
+        sys.executable,
+        "-m",
+        "ci.m2_methods",
+        "--workdir",
+        str(workdir),
+        "--model-id",
+        args.model_id,
+        "--revision",
+        args.revision,
+        "--seed",
+        str(args.seed),
+        "--samples",
+        str(args.samples),
+        "--seq-len",
+        str(args.seq_len),
+        "--ppl-windows",
+        str(args.ppl_windows),
+        "--max-new-tokens",
+        str(args.max_new_tokens),
+        "--group-size",
+        str(args.group_size),
+        "--resume-state",
+        str(phase_path),
+    ]
+    _log(f"re-exec into a fresh process to evaluate {key}")
+    os.execv(sys.executable, argv)
+
+
+def _resume(args: argparse.Namespace, workdir: Path, phase_path: Path) -> None:
+    """Evaluate an already quantized artifact in this fresh process."""
+    phase = json.loads(phase_path.read_text(encoding="utf-8"))
+    algorithm = phase["algorithm"]
+    group_size = phase["group_size"]
+    key = _method_key(algorithm, group_size)
+    manifest, manifest_path = _manifest(args, workdir)
+    recipe = _recipe(f"qwen2.5-3b-w4a16-{key}", algorithm, args, manifest.digest)
+    env_extra = _env_extra()
+    store = RunStore(workdir / "crucible.db")
+
+    ref = ArtifactRef(
+        uri=phase["uri"],
+        format=phase["format"],
+        sha256=phase["sha256"],
+        size_bytes=phase["size_bytes"],
+        produced_by=phase["produced_by"],
+        visibility="whitebox",
+        kind=phase["kind"],
+    )
+    pipeline = Pipeline(
+        store,
+        LlmCompressorW4A16(algorithm=algorithm, group_size=group_size),
+        _context(workdir, recipe, manifest_path, args, "llmcompressor", env_extra),
+        evaluator=_evaluator(args, isolated=False),
+    )
+    _log(f"evaluating W4A16 ({algorithm.upper()} g{group_size})")
+    validated = pipeline.validate(ref, parent_run_id=phase["quantize_run_id"])
+    evaluated = pipeline.evaluate(ref, parent_run_id=validated.record.run_id)
+    _log(f"{key} ppl={evaluated.record.metrics.quality.get('ppl')}")
+
+    state = _load_state(workdir)
+    state[f"{key}_eval_run_id"] = evaluated.record.run_id
+    state[f"{key}_quantize_run_id"] = phase["quantize_run_id"]
+    _save_state(workdir, state)
+    store.close()
+
+
+def _compare(args: argparse.Namespace, workdir: Path) -> None:
+    """Build the method x metric matrix from the evaluate records on disk."""
+    store = RunStore(workdir / "crucible.db")
+    state = _load_state(workdir)
+    baseline_run_id = state.get("baseline_run_id")
+    rtn_run_id = state.get("rtn_eval_run_id")
+    gptq_run_id = state.get("gptq_eval_run_id")
+    missing = [
+        name
+        for name, value in (
+            ("baseline", baseline_run_id),
+            ("rtn", rtn_run_id),
+            ("gptq", gptq_run_id),
+        )
+        if not value
+    ]
+    if missing:
+        raise SystemExit(f"missing evaluate run ids for: {', '.join(missing)}")
+
+    baseline = store.get(baseline_run_id)
+    rtn = store.get(rtn_run_id)
+    gptq = store.get(gptq_run_id)
+    assert baseline and rtn and gptq
+
+    def _row(record, key: str | None) -> dict[str, Any]:
+        eff = record.metrics.efficiency
+        return {
+            "adapter_name": record.provenance.adapter_name,
+            "run_id": record.run_id,
+            "ppl": record.metrics.quality.get("ppl"),
+            "weight_bytes": eff.get("weight_bytes"),
+            "peak_vram_bytes": eff.get("peak_vram_bytes"),
+            "ttft_seconds": eff.get("ttft_seconds"),
+            "tpot_seconds": eff.get("tpot_seconds"),
+            "tokens_per_second": eff.get("tokens_per_second"),
+            "quantize_seconds": (
+                state.get(f"{key}_quantize_seconds") if key else None
+            ),
+        }
+
+    rows = [
+        _row(baseline, None),
+        _row(rtn, "rtn"),
+        _row(gptq, "gptq"),
+    ]
+    gptq_g64_run_id = state.get("gptq-g64_eval_run_id")
+    if gptq_g64_run_id:
+        gptq_g64 = store.get(gptq_g64_run_id)
+        assert gptq_g64
+        rows.append(_row(gptq_g64, "gptq-g64"))
+    for row in rows:
+        ppl = row["ppl"]
+        base_ppl = baseline.metrics.quality.get("ppl")
+        row["recovery_ppl"] = (
+            round(base_ppl / ppl, 4) if ppl and base_ppl else None
+        )
+    matrix = {
+        "baseline_run_id": baseline_run_id,
+        "rtn_eval_run_id": rtn_run_id,
+        "gptq_eval_run_id": gptq_run_id,
+        "gptq_g64_eval_run_id": gptq_g64_run_id,
+        "protocol": {
+            "max_memory": {str(k): v for k, v in MAX_MEMORY.items()},
+            "ppl_windows": args.ppl_windows,
+            "seq_len": args.seq_len,
+        },
+        "rows": rows,
+    }
+    (workdir / "m2_matrix.json").write_text(
+        json.dumps(matrix, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+    print(json.dumps(matrix, ensure_ascii=False, indent=2, sort_keys=True))
+    store.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Crucible M2 three-way comparison")
+    parser.add_argument("--method", choices=METHODS, default=None)
+    parser.add_argument("--workdir", default="runs/m2-methods")
+    parser.add_argument("--model-id", default=DEFAULT_MODEL)
+    parser.add_argument("--revision", default=DEFAULT_REVISION)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--samples", type=int, default=128)
+    parser.add_argument("--seq-len", type=int, default=512)
+    parser.add_argument("--ppl-windows", type=int, default=64)
+    parser.add_argument("--max-new-tokens", type=int, default=16)
+    parser.add_argument("--group-size", type=int, choices=(64, 128), default=128)
+    parser.add_argument("--resume-state", default=None, help="internal: continue eval")
+    args = parser.parse_args()
+
+    workdir = Path(args.workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+
+    if args.resume_state:
+        _resume(args, workdir, Path(args.resume_state))
+        return
+
+    if args.method is None:
+        parser.error("--method is required unless --resume-state is given")
+
+    if args.method == "baseline":
+        _measure_baseline(args, workdir)
+    elif args.method == "rtn":
+        _quantize(args, workdir, "rtn")
+    elif args.method == "gptq":
+        _quantize(args, workdir, "gptq")
+    elif args.method == "compare":
+        _compare(args, workdir)
+
+
+if __name__ == "__main__":
+    main()

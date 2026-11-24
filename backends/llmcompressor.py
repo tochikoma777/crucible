@@ -1,7 +1,12 @@
-"""L2 adapter: llmcompressor W4A16 weight-only quantization (RTN).
+"""L2 adapter: llmcompressor W4A16 weight-only quantization (RTN or GPTQ).
 
 The module stays importable without torch; heavy imports happen in ``produce``
 so the stdlib test suite can describe the adapter on a CPU-only machine.
+
+``LlmCompressorW4A16(algorithm="gptq")`` is the same weight-only W4A16
+group_size=128 scheme produced with llmcompressor's GPTQModifier instead of the
+default round-to-nearest QuantizationModifier. The adapter name embeds the
+algorithm so RTN and GPTQ get distinct config hashes and run records.
 """
 
 from __future__ import annotations
@@ -16,12 +21,41 @@ from methods.base import ArtifactRef, MethodMeta, RunContext, save_artifact_dir
 
 WIKITEXT_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
 
+ALGORITHMS = ("rtn", "gptq")
+
+
+def _config_groups(group_size: int) -> dict[str, Any]:
+    """config_groups for a non-preset group size (e.g. 64 instead of 128)."""
+    return {
+        "group_0": {
+            "targets": ["Linear"],
+            "input_activations": None,
+            "output_activations": None,
+            "weights": {
+                "num_bits": 4,
+                "type": "int",
+                "symmetric": True,
+                "strategy": "group",
+                "group_size": group_size,
+            },
+        }
+    }
+
 
 class LlmCompressorW4A16:
-    name = "llmcompressor-w4a16-rtn"
     visibility = "whitebox"
     backend = "llmcompressor"
     version = "0.1.0"
+
+    def __init__(self, algorithm: str = "rtn", group_size: int = 128) -> None:
+        if algorithm not in ALGORITHMS:
+            raise ValueError(f"unsupported algorithm: {algorithm!r}")
+        if group_size not in (64, 128):
+            raise ValueError(f"unsupported group_size: {group_size!r}")
+        self.algorithm = algorithm
+        self.group_size = group_size
+        base = f"llmcompressor-w4a16-{algorithm}"
+        self.name = base if group_size == 128 else f"{base}-g{group_size}"
 
     def describe(self, ctx: RunContext) -> MethodMeta:
         return MethodMeta(
@@ -29,11 +63,14 @@ class LlmCompressorW4A16:
             visibility=self.visibility,
             backend=self.backend,
             version=self.version,
-            description="compressed-tensors W4A16, RTN, group_size=128.",
+            description=(
+                f"compressed-tensors W4A16, {self.algorithm.upper()}, "
+                f"group_size={self.group_size}."
+            ),
             extra={
                 "scheme": "W4A16",
-                "algorithm": "rtn",
-                "group_size": 128,
+                "algorithm": self.algorithm,
+                "group_size": self.group_size,
                 "library": _library_versions(),
             },
         )
@@ -42,7 +79,10 @@ class LlmCompressorW4A16:
         import torch
         from datasets import load_dataset
         from llmcompressor import oneshot
-        from llmcompressor.modifiers.quantization import QuantizationModifier
+        from llmcompressor.modifiers.quantization import (
+            GPTQModifier,
+            QuantizationModifier,
+        )
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         scheme = ctx.recipe.get("scheme", {})
@@ -72,11 +112,19 @@ class LlmCompressorW4A16:
             ctx.model_id, revision=ctx.model_revision
         )
         target = _decoder_layer_name(model)
-        modifier = QuantizationModifier(
-            targets="Linear",
-            scheme="W4A16",
-            ignore=["lm_head"],
-        )
+        common = {"ignore": ["lm_head"]}
+        if self.group_size == 128:
+            scheme: Any = "W4A16"
+            if self.algorithm == "gptq":
+                modifier = GPTQModifier(targets="Linear", scheme=scheme, **common)
+            else:
+                modifier = QuantizationModifier(targets="Linear", scheme=scheme, **common)
+        else:
+            config_groups = _config_groups(self.group_size)
+            if self.algorithm == "gptq":
+                modifier = GPTQModifier(config_groups=config_groups, **common)
+            else:
+                modifier = QuantizationModifier(config_groups=config_groups, **common)
 
         ctx.artifacts_dir.mkdir(parents=True, exist_ok=True)
         staging = Path(
@@ -101,8 +149,8 @@ class LlmCompressorW4A16:
                     "adapter": self.name,
                     "backend": self.backend,
                     "scheme": "W4A16",
-                    "algorithm": "rtn",
-                    "group_size": 128,
+                    "algorithm": self.algorithm,
+                    "group_size": self.group_size,
                     "ignore": ["lm_head"],
                     "calibration": {
                         "dataset": calibration.get(
