@@ -1,7 +1,35 @@
 # CHANGELOG
 
-> **当前版本**：v0.2 · **对应 tag**：`v0.1.0` · **更新日期**：2026-11-23
+> **当前版本**：v0.3 · **对应 tag**：`v0.2.0` · **更新日期**：2026-11-23
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
+
+## v0.2.0 — 2026-11-23
+
+M1 单方案全链路。第二个代码里程碑。
+
+**新增**
+
+- `backends/`：llmcompressor W4A16（RTN，group 128）白盒 adapter；`prebuilt` 黑盒 FP16 基线 adapter。
+- `methods/`：目录产物 `save_artifact_dir` / `reference_artifact_dir`，树摘要按相对路径 + 大小 + 文件 sha256 计算；`ArtifactRecord` 新增 `artifact_format` / `artifact_kind`（有默认值，旧记录可读）。
+- `runners/`：`Pipeline.resume()` 支持跨进程续跑 validate / evaluate / compare；compare 支持 `baseline_run_id` 与逐指标恢复率。
+- `eval/`：wikitext2 PPL（64×512 token）+ 贪心生成效率（TTFT / TPOT / tok·s⁻¹）；进程隔离评估。
+- `registry/`：`CalibrationManifest`（dataset / revision / samples / seq_len / seed + digest）。
+- `ci/`：`ci/m1_qwen_w4a16.py` 两阶段全链路；`requirements-m1.txt` 锁定 M1 依赖。
+- `tests/`：49 个 unittest（GPU 测试默认 skip，开关实测通过），新增恢复率方向、目录产物寻址 / 篡改、基线路径、校准 manifest。
+- 文档：数据源手册 / 开发日志 / 成本预算建正文；README / CONTRIBUTING / CODEBUDDY 更新。
+
+**实测（本机 RTX 5060 Laptop 8 GB）**
+
+- Qwen2.5-3B-Instruct，commit `aa8e7253…`；wikitext2 前 64×512 token。
+- FP16 PPL 11.1320 → W4A16 PPL 15.3553；恢复率 **0.7250**；权重 6.18 GB → 2.06 GB。
+- 量化耗时 205.1 s；峰值显存 6.80 GB（FP16）/ 6.54 GB（W4A16，含反量化）。
+
+**边界**
+
+- RTN 是无误差补偿的弱基线；恢复率 0.725 是负结果，不是 W4A16 的普遍结论，GPTQ 对照放 M2。
+- 3× 而非 4×：`lm_head`/词嵌入（tied，约 0.62 GB）保留 BF16，Linear 约 4.125 bit/weight；4× 只在全部参数 4-bit 且无 scale 开销时成立。
+- `compressed-tensors` HF 路径会反量化，6.54 GB 峰值显存是 BF16 足迹，不代表 4-bit kernel；效率对比与 FP16 基线不同配置，不能直接比较。
+- vLLM、7B、UI、多方法均未开始；失败 / 中断 Run 全部保留在 `runs/m1-qwen3b/crucible.db`。
 
 ## v0.1.0 — 2026-11-23
 

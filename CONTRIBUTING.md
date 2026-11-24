@@ -1,26 +1,34 @@
 # 贡献指南
 
-> **当前版本**：v0.2 · **对应 tag**：`v0.1.0` · **更新日期**：2026-11-23
+> **当前版本**：v0.3 · **对应 tag**：`v0.2.0` · **更新日期**：2026-11-23
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
 
-- Python ≥ 3.10，纯 CPU 即可；
-- M0 无第三方运行时依赖，不需要虚拟环境；
-- M1 起引入量化 / 评测依赖后，以 `docs/记录/数据源手册.md` 的实测版本为准。
+- Python ≥ 3.10；M0 冒烟与单测零第三方依赖，纯 CPU；
+- M1 真实量化使用独立 `.venv`，版本锁见 `requirements-m1.txt`（torch cu128 / transformers 5.21 / llmcompressor 0.15）；
+- 实测环境为 RTX 5060 Laptop 8 GB（sm_120），CUDA 12.8 wheel；其他卡需自行验证。
 
 ## 运行与测试
 
 ```bash
-# 冒烟：四阶段跑通并落 Run Record
+# 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（28 个，M0 实测）
+# 全部测试（M1 实测 49 个，1 个 GPU 测试默认 skip）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
 python3 -m unittest tests.test_hashing.HashingTest.test_recipe_hash_ignores_key_order -v
+
+# GPU 测试（显式开关；需 .venv）
+CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v
+
+# M1 全链路（首次会下载约 6 GB 模型）
+.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only
 ```
+
+默认 `python3` 只跑 stdlib 单测；涉及 torch / transformers 的路径必须用 `.venv/bin/python`。
 
 ## 门禁
 
@@ -52,7 +60,7 @@ class MyMethod:
     def produce(self, ctx): ...      # -> ArtifactRef
 ```
 
-把产物写入 `ctx.workdir/artifacts/`，用 `methods.save_artifact` 得到内容寻址的 `ArtifactRef`；
+把产物写入 `ctx.workdir/artifacts/`：单文件用 `methods.save_artifact`，目录（如 compressed-tensors）用 `methods.save_artifact_dir`，两者都得到内容寻址的 `ArtifactRef`；
 黑盒方法不实现量化，直接返回已有产物的引用。评测层不区分白盒 / 黑盒。
 
 ## 文档分工

@@ -1,7 +1,7 @@
 # CODEBUDDY
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.2 · **对应 tag**：`v0.1.0` · **生成日期**：2026-11-23（/end 必写下一阶段卡）
+> **当前版本**：v1.3 · **对应 tag**：`v0.2.0` · **生成日期**：2026-11-23（M1 收尾）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -11,7 +11,7 @@
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架已建立（Git 仓库、模块目录、`core` / `methods` / `runners`、CPU 冒烟与测试）；真实量化算法、GPU 路径、质量指标与 3B / 7B 基准尚未建立。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架已完成；M1 已跑通一个真实白盒方法（llmcompressor W4A16 RTN）+ Qwen2.5-3B-Instruct + wikitext2 PPL，产物、基线、恢复率与失败记录均已落库。**尚未建立**：GPTQ 对照、vLLM 专用 kernel、7B 正式评测、多方法矩阵、UI / API。M1 恢复率 0.725 是本机实测，不是门禁真值。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -22,9 +22,9 @@
 
 ---
 
-## 0. 常用命令（M0 实测）🔒
+## 0. 常用命令（M0 / M1 实测）🔒
 
-要求 Python ≥ 3.10，零第三方运行时依赖，纯 CPU。全部从仓库根执行。
+stdlib 单测与 CPU 冒烟零第三方依赖；M1 的真实量化命令必须用 `.venv/bin/python`。全部从仓库根执行。
 
 | 目的 | 命令 |
 |---|---|
@@ -33,10 +33,12 @@
 | 阶段切换 | `/end` → `/clear` → `/init` → `/start` |
 | 跑全部测试 | `python3 -m unittest discover -s tests -t . -v` |
 | 跑单个测试 | `python3 -m unittest tests.test_pipeline.PipelineTest.test_rerun_is_idempotent_for_the_artifact -v` |
+| GPU 测试（显式开关） | `CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v` |
+| M1 全链路 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only` |
 | CPU 四阶段冒烟 | `python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64` |
 | 查冒烟记录条数 | `python3 -c "from core.store import RunStore; print(RunStore('runs/smoke/crucible.db').count())"` |
 
-`-t .` 不可省略（`tests/` 按包导入）。无需安装步骤；`pyproject.toml` 仅供后续打包，M0 未验证安装流程；当前无 build / lint 命令。冒烟只验证接线，不产出质量指标。
+`-t .` 不可省略（`tests/` 按包导入）。M0/M1 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`）。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6。
 
 ## 1. 这个仓库是什么
 
@@ -48,6 +50,27 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 - **唯一数据流**：`quantize → validate → evaluate → compare`。黑盒（`prebuilt` / `gguf_llamacpp`）跳过 quantize，validate / evaluate / compare 不跳；阶段失败仍必须写 Run Record（`status=failed` / `interrupted`），不删。
 - **三个跨层契约**（英文名从第一行代码起固定）：`MethodAdapter`（白盒/黑盒收敛到同一个 `produce` 出口，幂等靠内容寻址）、`Recipe`（声明式，随产物写回元数据）、`RunRecord`（JSON schema 是前端唯一数据源，指标 `quality` / `efficiency` / `diagnostic` 分列不合并）。
 - **贯穿全系统的验收口径**：任何对比结论都要能从图上的点下钻到那次 Run 的完整血缘（recipe → 环境 → 校准集 → seed → 指标 → 产物路径）；CPU 与 GPU 效率口径分列，不进同一张 Pareto 图。
+
+### 1.2 M1 实现边界
+
+| 目录 | 状态 |
+|---|---|
+| `core/` `methods/` `runners/` `eval/` `backends/` `registry/` `ci/` `tests/` | M0/M1 已实现，可改可测 |
+| `env/` `api/` `web/` | 仅空 `__init__.py`，M3+ 接入 |
+| `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
+
+M1 真实验证：`ci/m1_qwen_w4a16.py` + `backends/llmcompressor.py` + `eval/harness.py`；产出在 `runs/m1-qwen3b/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。
+
+### 1.3 代码级不变量（改 schema / hash / store / 产物前必读）
+
+- `model_revision` 必须锁具体 commit；`main` / `master` / `latest` / `head` 被拒绝（`core/records.py`）。
+- `config_hash` = recipe（剔除 `dir` / 时间戳 / 产物路径等 volatile 字段）+ seed + model_id + model_revision + backend + adapter name/version（`core/hashing.py`）。
+- `run_id` 含 `started_at`，重跑生成新 run_id；「重跑一致」指产物路径与 sha256 一致，不是 run_id 一致。
+- `RunStore` 只追加、无 delete；相同 payload 重复保存是 no-op，同一 run_id 不同 payload 抛 `DuplicateRunError`。
+- schema 封闭：Run Record 顶层与 `metrics` 未知 key 被拒绝；同一 run 内重复 artifact sha256 被拒绝。
+- 产物：单文件 `<sha256>.<format>`；目录 `<sha256>`，树摘要按相对路径 + 文件大小 + 文件 sha256 计算（忽略 `.cache` / `.git`）。只接受 `file://`，格式白名单为 `json` / `safetensors` / `compressed-tensors` / `gguf`。
+- 黑盒适配器的 `produce()` 不得执行；`Pipeline.quantize()` 对黑盒抛 `StageError`，`run_all()` 必须传 `prebuilt`。
+- 量化评估不能在量化进程内直接做：量化的 CUDA 状态会让后续加载失败。M1 用 `--quantize-only` → `os.execv` 新进程 → `Pipeline.resume()`；`PerplexityEvaluator(isolated=True)` 也可用子进程评估。
 
 ---
 
@@ -77,10 +100,10 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | 改动模块 | 必须覆盖的测试范围 |
 |---|---|
 | `core/` · Run Record · RunStore | schema 校验、`config_hash` 稳定性、失败 / 中断运行保留、重跑一致性 |
-| `methods/` · `backends/` | `MethodAdapter` 契约、三档接入（黑盒不执行算法）、recipe 编译、组件组合语义 |
-| `runners/` | 四阶段编排；黑盒跳过 quantize；阶段失败仍写 Run Record |
-| `eval/` | 指标采集口径、按 `execution.backend` 分列、恢复率计算 |
-| `registry/` · `env/` | 内容寻址缓存与 LRU 清理、硬件探测、VRAM 预算估算 |
+| `methods/` · `backends/` | `MethodAdapter` 契约、三档接入（黑盒不执行算法）、目录产物寻址、recipe 编译 |
+| `runners/` | 四阶段编排、`resume` 续跑；黑盒跳过 quantize；阶段失败仍写 Run Record |
+| `eval/` | PPL / 生成效率口径、按 `execution.backend` 分列、恢复率、进程隔离 |
+| `registry/` · `env/` | `CalibrationManifest` 与哈希、内容寻址缓存；硬件探测与 VRAM 预算（M1 记录在数据源手册） |
 | `api/` · `web/` | Run Record JSON 契约、四类图用 mock 数据可渲染、点图下钻 |
 | `ci/` | 插件模板冒烟、恢复率门禁、小基准回归 |
 | 文档 / 配置 | 引用完整性；重命名后旧名 grep 为 0 |
@@ -122,7 +145,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.1.0`（2026-11-23 产生） |
-| 测试状态 | 28 个 unittest 全绿（M0 实测）；覆盖率未采集 ⚠️ |
-| Agent 验收报告原文 | 阶段二 M0 八段报告已在会话输出（2026-11-23），按规约不落盘 |
-| 本项目实测数据 | 仅 CPU 接线冒烟与测试结果；模型质量 / 效率实测 `—` |
+| 代码 tag | `v0.2.0`（M1，2026-11-23）；`v0.1.0`（M0） |
+| 测试状态 | 49 个 unittest（48 通过 + 1 GPU skip）；GPU 测试开关实测通过；覆盖率未采集 ⚠️ |
+| Agent 验收报告原文 | M0 / M1 八段报告均在会话输出（2026-11-23），按规约不落盘 |
+| 本项目实测数据 | M1：Qwen2.5-3B-Instruct FP16 PPL 11.1320 / W4A16 15.3553，恢复率 0.7250；详见 `docs/记录/数据源手册.md` §6 |
