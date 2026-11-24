@@ -25,6 +25,7 @@ from core.hashing import sha256_text
 STAGES: tuple[str, ...] = ("quantize", "validate", "evaluate", "compare")
 STATUSES: tuple[str, ...] = ("succeeded", "failed", "interrupted")
 VISIBILITIES: tuple[str, ...] = ("whitebox", "blackbox")
+ARTIFACT_KINDS: tuple[str, ...] = ("file", "directory")
 FLOATING_REVISIONS = frozenset({"main", "master", "latest", "head"})
 _RECORD_KEYS = frozenset(
     {"run_id", "parent_run_id", "created_at", "provenance", "execution", "metrics", "artifacts"}
@@ -73,6 +74,8 @@ class ArtifactRecord:
     artifact_sha256: str
     size_bytes: int
     retain_policy: str
+    artifact_format: str = ""
+    artifact_kind: str = "file"
 
     def validate(self) -> None:
         _require_text(self.artifact_uri, "artifacts.artifact_uri")
@@ -86,6 +89,12 @@ class ArtifactRecord:
         if self.size_bytes < 0:
             raise SchemaError("artifacts.size_bytes must be >= 0")
         _require_text(self.retain_policy, "artifacts.retain_policy")
+        if not isinstance(self.artifact_format, str):
+            raise SchemaError("artifacts.artifact_format must be a string")
+        if self.artifact_kind not in ARTIFACT_KINDS:
+            raise SchemaError(f"artifacts.artifact_kind must be one of {ARTIFACT_KINDS}")
+        if self.artifact_kind == "directory" and not self.artifact_format.strip():
+            raise SchemaError("directory artifacts require artifact_format")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -93,6 +102,8 @@ class ArtifactRecord:
             "artifact_sha256": self.artifact_sha256,
             "size_bytes": self.size_bytes,
             "retain_policy": self.retain_policy,
+            "artifact_format": self.artifact_format,
+            "artifact_kind": self.artifact_kind,
         }
 
     @classmethod
@@ -104,6 +115,8 @@ class ArtifactRecord:
                 artifact_sha256=data["artifact_sha256"],
                 size_bytes=data["size_bytes"],
                 retain_policy=data["retain_policy"],
+                artifact_format=data.get("artifact_format", ""),
+                artifact_kind=data.get("artifact_kind", "file"),
             )
         except KeyError as exc:
             raise SchemaError(f"artifacts[] missing {exc.args[0]}") from exc

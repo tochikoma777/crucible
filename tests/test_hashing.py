@@ -12,6 +12,8 @@ from core.hashing import (
     recipe_hash,
     sha256_bytes,
     sha256_file,
+    sha256_tree,
+    tree_size,
 )
 
 
@@ -65,6 +67,26 @@ class HashingTest(unittest.TestCase):
         self.assertNotEqual(
             compute_env_digest(), compute_env_digest({"cuda": "absent"})
         )
+
+    def test_tree_digest_is_order_independent_and_content_sensitive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config.json").write_text('{"a": 1}', encoding="utf-8")
+            (root / "weights.bin").write_bytes(b"\x00\x01")
+            first = sha256_tree(root)
+            self.assertEqual(first, sha256_tree(root))
+            self.assertEqual(tree_size(root), 8 + 2)
+
+            (root / "weights.bin").write_bytes(b"\x00\x02")
+            self.assertNotEqual(first, sha256_tree(root))
+
+    def test_tree_digest_changes_with_relative_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.txt").write_bytes(b"same")
+            before = sha256_tree(root)
+            (root / "a.txt").rename(root / "b.txt")
+            self.assertNotEqual(before, sha256_tree(root))
 
 
 if __name__ == "__main__":

@@ -62,6 +62,42 @@ def sha256_canonical(value: Any) -> str:
     return sha256_text(canonical_json(value))
 
 
+def tree_files(root: str | os.PathLike[str]) -> list[Path]:
+    """Files under ``root`` in deterministic relative-path order.
+
+    Symlinks are followed (HF snapshots are symlink farms); broken links are
+    skipped rather than raising. Cache metadata (``.cache`` / ``.git``) is not
+    part of the artifact content.
+    """
+    base = Path(root)
+    ignored = {".cache", ".git"}
+    files = [
+        path
+        for path in base.rglob("*")
+        if path.is_file()
+        and (not path.is_symlink() or path.exists())
+        and not ignored.intersection(path.relative_to(base).parts)
+    ]
+    return sorted(files, key=lambda path: path.relative_to(base).as_posix())
+
+
+def sha256_tree(root: str | os.PathLike[str]) -> str:
+    """Digest a directory as relative path + size + file digest per file."""
+    base = Path(root)
+    digest = hashlib.sha256()
+    for path in tree_files(base):
+        relative = path.relative_to(base).as_posix()
+        stat = path.stat()
+        digest.update(
+            f"{relative}\0{stat.st_size}\0{sha256_file(path)}\n".encode("utf-8")
+        )
+    return digest.hexdigest()
+
+
+def tree_size(root: str | os.PathLike[str]) -> int:
+    return sum(path.stat().st_size for path in tree_files(root))
+
+
 def strip_volatile(value: Any) -> Any:
     """Recursively drop execution-specific keys from a config mapping."""
     if isinstance(value, Mapping):

@@ -9,14 +9,20 @@ from pathlib import Path
 
 from ci.tiny_model import TinyRandomAdapter
 from core.errors import SchemaError
+from core.records import Metrics
 from core.store import RunStore
-from methods.base import ArtifactRef, MethodMeta, RunContext
+from methods.base import (
+    ArtifactRef,
+    MethodMeta,
+    RunContext,
+    save_artifact_dir,
+)
 from runners.pipeline import (
     ArtifactValidationError,
     Pipeline,
     StageError,
 )
-from tests.support import BlackboxAdapter, make_prebuilt, sample_context
+from tests.support import BlackboxAdapter, make_prebuilt, sample_context, sample_record
 
 
 class ExplodingAdapter:
@@ -42,6 +48,39 @@ class InterruptingAdapter(ExplodingAdapter):
 
     def produce(self, ctx: RunContext) -> ArtifactRef:
         raise KeyboardInterrupt("intentional interrupt")
+
+
+class DirectoryAdapter:
+    """White-box fixture that emits a directory, like compressed-tensors."""
+
+    name = "directory-fixture"
+    visibility = "whitebox"
+    backend = "custom"
+    version = "0.1.0"
+
+    def describe(self, ctx: RunContext) -> MethodMeta:
+        return MethodMeta(
+            name=self.name,
+            visibility=self.visibility,
+            backend=self.backend,
+            version=self.version,
+        )
+
+    def produce(self, ctx: RunContext) -> ArtifactRef:
+        staging = ctx.workdir / "staging-output"
+        staging.mkdir()
+        (staging / "config.json").write_text(
+            '{"quantization_config": {"quant_method": "compressed-tensors"}}',
+            encoding="utf-8",
+        )
+        (staging / "model.safetensors").write_bytes(b"\x00" * 32)
+        return save_artifact_dir(
+            staging,
+            workdir=ctx.workdir,
+            format="compressed-tensors",
+            produced_by=self.name,
+            visibility=self.visibility,
+        )
 
 
 class PipelineTest(unittest.TestCase):
@@ -164,6 +203,71 @@ class PipelineTest(unittest.TestCase):
         pipeline = Pipeline(self.store, TinyRandomAdapter(num_weights=8), self.context())
         with self.assertRaises(SchemaError):
             pipeline.compare(["missing-run"])
+
+        failed = self.store.list_runs(stage="compare", status="failed")
+        self.assertEqual(len(failed), 1)
+
+    def test_directory_artifact_runs_all_stages_and_is_addressed_by_tree(self) -> None:
+        pipeline = Pipeline(self.store, DirectoryAdapter(), self.context())
+        result = pipeline.run_all()
+
+        artifact = result.records[0].artifacts[0]
+        self.assertEqual(artifact.artifact_kind, "directory")
+        self.assertEqual(artifact.artifact_format, "compressed-tensors")
+        path = Path(artifact.artifact_uri[len("file://") :])
+        self.assertEqual(path.name, artifact.artifact_sha256)
+        self.assertTrue((path / "config.json").is_file())
+        self.assertEqual(
+            result.records[2].metrics.efficiency["weight_bytes"], artifact.size_bytes
+        )
+
+    def test_directory_artifact_rerun_keeps_one_tree(self) -> None:
+        first = Pipeline(self.store, DirectoryAdapter(), self.context()).run_all()
+        second = Pipeline(self.store, DirectoryAdapter(), self.context()).run_all()
+
+        self.assertEqual(
+            first.records[0].artifacts[0].artifact_uri,
+            second.records[0].artifacts[0].artifact_uri,
+        )
+        self.assertEqual(len(list((self.workdir / "artifacts").iterdir())), 1)
+
+    def test_validate_rejects_tampered_directory_tree(self) -> None:
+        pipeline = Pipeline(self.store, DirectoryAdapter(), self.context())
+        artifact = pipeline.quantize().artifact
+        assert artifact is not None
+        (artifact.path / "model.safetensors").write_bytes(b"tampered")
+
+        with self.assertRaises(ArtifactValidationError):
+            pipeline.validate(artifact)
+
+        failed = self.store.list_runs(stage="validate", status="failed")
+        self.assertEqual(len(failed), 1)
+        self.assertFalse(failed[0].metrics.diagnostic["validate"]["sha256_match"])
+
+    def test_compare_computes_recovery_against_baseline_record(self) -> None:
+        baseline = sample_record(run_id="baseline-eval")
+        baseline.execution.stage = "evaluate"
+        baseline.metrics = Metrics(quality={"ppl": 10.0})
+        candidate = sample_record(run_id="candidate-eval")
+        candidate.execution.stage = "evaluate"
+        candidate.metrics = Metrics(quality={"ppl": 12.5})
+        self.store.save(baseline)
+        self.store.save(candidate)
+
+        pipeline = Pipeline(self.store, TinyRandomAdapter(num_weights=8), self.context())
+        outcome = pipeline.compare(
+            [candidate.run_id], baseline_run_id=baseline.run_id
+        )
+
+        rows = {row["run_id"]: row for row in outcome.payload["rows"]}
+        self.assertEqual(rows[candidate.run_id]["recovery"]["ppl"], 0.8)
+        self.assertEqual(rows[baseline.run_id]["recovery"], {})
+        self.assertEqual(outcome.payload["baseline_run_id"], baseline.run_id)
+
+    def test_compare_unknown_baseline_is_recorded_as_failure(self) -> None:
+        pipeline = Pipeline(self.store, TinyRandomAdapter(num_weights=8), self.context())
+        with self.assertRaises(SchemaError):
+            pipeline.compare(["missing-run"], baseline_run_id="missing-baseline")
 
         failed = self.store.list_runs(stage="compare", status="failed")
         self.assertEqual(len(failed), 1)

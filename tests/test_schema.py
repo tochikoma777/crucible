@@ -71,6 +71,36 @@ class SchemaTest(unittest.TestCase):
         with self.assertRaises(SchemaError):
             record.validate()
 
+    def test_directory_artifact_roundtrip(self) -> None:
+        record = sample_record()
+        record.artifacts[0].artifact_kind = "directory"
+        record.artifacts[0].artifact_format = "compressed-tensors"
+        record.validate()
+        restored = RunRecord.from_json(record.to_json())
+        artifact = restored.artifacts[0]
+        self.assertEqual(artifact.artifact_kind, "directory")
+        self.assertEqual(artifact.artifact_format, "compressed-tensors")
+
+    def test_directory_artifact_requires_format(self) -> None:
+        record = sample_record()
+        record.artifacts[0].artifact_kind = "directory"
+        record.artifacts[0].artifact_format = ""
+        with self.assertRaises(SchemaError):
+            record.validate()
+
+    def test_unknown_artifact_kind_is_rejected(self) -> None:
+        record = sample_record()
+        record.artifacts[0].artifact_kind = "tarball"
+        with self.assertRaises(SchemaError):
+            record.validate()
+
+    def test_legacy_artifact_payload_without_new_fields_loads(self) -> None:
+        payload = sample_record().to_dict()
+        payload["artifacts"][0].pop("artifact_format")
+        payload["artifacts"][0].pop("artifact_kind")
+        restored = RunRecord.from_dict(payload)
+        self.assertEqual(restored.artifacts[0].artifact_kind, "file")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,9 +9,10 @@ Run Record before returning control to the caller.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from core.errors import CrucibleError, SchemaError
 from core.hashing import (
@@ -20,6 +21,8 @@ from core.hashing import (
     detect_code_commit,
     recipe_hash,
     sha256_file,
+    sha256_tree,
+    tree_size,
 )
 from core.records import (
     ArtifactRecord,
@@ -31,6 +34,7 @@ from core.records import (
     utc_now,
 )
 from core.store import RunStore
+from eval.recovery import recovery_for_quality
 from methods.base import ArtifactRef, MethodAdapter, MethodMeta, RunContext
 
 KNOWN_ARTIFACT_FORMATS = frozenset(
@@ -44,6 +48,12 @@ class StageError(CrucibleError):
 
 class ArtifactValidationError(CrucibleError):
     """The artifact does not satisfy format, digest, or size checks."""
+
+
+class Evaluator(Protocol):
+    """Optional quality/efficiency hook used by the evaluate stage."""
+
+    def evaluate(self, artifact: ArtifactRef, ctx: RunContext) -> Metrics: ...
 
 
 @dataclass
@@ -71,11 +81,13 @@ class Pipeline:
         ctx: RunContext,
         *,
         retain_policy: str = "keep",
+        evaluator: Evaluator | None = None,
     ) -> None:
         self.store = store
         self.adapter = adapter
         self.ctx = ctx
         self.retain_policy = retain_policy
+        self.evaluator = evaluator
         self.meta: MethodMeta = adapter.describe(ctx)
         self.meta.validate()
         self._provenance = self._build_provenance()
@@ -174,10 +186,11 @@ class Pipeline:
                 "blackbox methods have no quantize stage; supply a prebuilt artifact"
             )
         started = utc_now()
+        timer = time.perf_counter()
         try:
             ref = self.adapter.produce(self.ctx)
             ref.validate()
-            if not ref.path.is_file():
+            if not ref.exists():
                 raise ArtifactValidationError(
                     f"produce returned a missing artifact: {ref.uri}"
                 )
@@ -188,12 +201,16 @@ class Pipeline:
                 parent_run_id=parent_run_id,
                 artifacts=[ref.to_record(retain_policy=self.retain_policy)],
                 metrics=Metrics(
+                    efficiency={
+                        "elapsed_seconds": round(time.perf_counter() - timer, 3)
+                    },
                     diagnostic={
                         "artifact": {
                             "format": ref.format,
+                            "kind": ref.kind,
                             "content_addressed": ref.is_content_addressed,
                         }
-                    }
+                    },
                 ),
             )
         except KeyboardInterrupt as exc:
@@ -223,13 +240,21 @@ class Pipeline:
         try:
             checks["format_supported"] = artifact.format in KNOWN_ARTIFACT_FORMATS
             path = artifact.path
-            checks["readable"] = path.is_file()
-            checks["sha256_match"] = (
-                checks["readable"] and sha256_file(path) == artifact.sha256
-            )
-            checks["size_match"] = (
-                checks["readable"] and path.stat().st_size == artifact.size_bytes
-            )
+            checks["readable"] = artifact.exists()
+            if artifact.kind == "directory":
+                checks["sha256_match"] = (
+                    checks["readable"] and sha256_tree(path) == artifact.sha256
+                )
+                checks["size_match"] = (
+                    checks["readable"] and tree_size(path) == artifact.size_bytes
+                )
+            else:
+                checks["sha256_match"] = (
+                    checks["readable"] and sha256_file(path) == artifact.sha256
+                )
+                checks["size_match"] = (
+                    checks["readable"] and path.stat().st_size == artifact.size_bytes
+                )
             ok = all(checks.values())
             record = self._record(
                 stage="validate",
@@ -266,29 +291,46 @@ class Pipeline:
         self, artifact: ArtifactRef, *, parent_run_id: str | None = None
     ) -> StageOutcome:
         started = utc_now()
+        timer = time.perf_counter()
         try:
             path = artifact.path
-            if not path.is_file():
+            if not artifact.exists():
                 raise ArtifactValidationError(
                     f"cannot evaluate missing artifact: {artifact.uri}"
                 )
-            size_bytes = path.stat().st_size
+            size_bytes = (
+                tree_size(path)
+                if artifact.kind == "directory"
+                else path.stat().st_size
+            )
+            metrics = (
+                self.evaluator.evaluate(artifact, self.ctx)
+                if self.evaluator is not None
+                else Metrics()
+            )
+            if not isinstance(metrics, Metrics):
+                raise SchemaError("evaluator must return Metrics")
+            metrics.efficiency.setdefault("weight_bytes", size_bytes)
+            metrics.efficiency["evaluate_seconds"] = round(
+                time.perf_counter() - timer, 3
+            )
+            # No quality score is produced without an evaluator; only measured
+            # size and a wiring probe are recorded. Fabricating recovery is
+            # forbidden.
+            metrics.diagnostic.setdefault(
+                "wiring",
+                {
+                    "adapter": self.meta.name,
+                    "artifact_sha256": artifact.sha256,
+                    "artifact_kind": artifact.kind,
+                },
+            )
             record = self._record(
                 stage="evaluate",
                 started_at=started,
                 status="succeeded",
                 parent_run_id=parent_run_id,
-                # No quality score is produced in M0; only measured size and a
-                # wiring probe are recorded. Fabricating recovery is forbidden.
-                metrics=Metrics(
-                    efficiency={"weight_bytes": size_bytes},
-                    diagnostic={
-                        "wiring": {
-                            "adapter": self.meta.name,
-                            "artifact_sha256": artifact.sha256,
-                        }
-                    },
-                ),
+                metrics=metrics,
             )
         except KeyboardInterrupt as exc:
             self._save_failure(
@@ -309,8 +351,28 @@ class Pipeline:
         self.store.save(record)
         return StageOutcome(record=record, artifact=artifact)
 
+    @staticmethod
+    def _row(record: RunRecord) -> dict[str, Any]:
+        return {
+            "run_id": record.run_id,
+            "stage": record.execution.stage,
+            "status": record.execution.status,
+            "weight_bytes": record.metrics.efficiency.get("weight_bytes"),
+            "backend": record.execution.backend,
+            "visibility": record.provenance.visibility,
+            "adapter_name": record.provenance.adapter_name,
+            "model_id": record.provenance.model_id,
+            "config_hash": record.provenance.config_hash,
+            "quality": dict(record.metrics.quality),
+            "recovery": {},
+        }
+
     def compare(
-        self, run_ids: list[str], *, parent_run_id: str | None = None
+        self,
+        run_ids: list[str],
+        *,
+        parent_run_id: str | None = None,
+        baseline_run_id: str | None = None,
     ) -> StageOutcome:
         started = utc_now()
         try:
@@ -320,22 +382,24 @@ class Pipeline:
                 if record is None:
                     raise SchemaError(f"compare referenced unknown run_id: {run_id}")
                 records.append(record)
-            rows = [
-                {
-                    "run_id": record.run_id,
-                    "stage": record.execution.stage,
-                    "status": record.execution.status,
-                    "weight_bytes": record.metrics.efficiency.get("weight_bytes"),
-                    "backend": record.execution.backend,
-                    "visibility": record.provenance.visibility,
-                    "adapter_name": record.provenance.adapter_name,
-                    "model_id": record.provenance.model_id,
-                    "config_hash": record.provenance.config_hash,
-                }
-                for record in records
-            ]
+            baseline = None
+            if baseline_run_id is not None:
+                baseline = self.store.get(baseline_run_id)
+                if baseline is None:
+                    raise SchemaError(
+                        f"compare referenced unknown baseline_run_id: {baseline_run_id}"
+                    )
+            rows = [self._row(record) for record in records]
+            if baseline is not None:
+                if baseline.run_id not in {record.run_id for record in records}:
+                    rows.append(self._row(baseline))
+                for record, row in zip(records, rows):
+                    row["recovery"] = recovery_for_quality(
+                        baseline.metrics.quality, record.metrics.quality
+                    )
             payload = {
                 "run_ids": list(run_ids),
+                "baseline_run_id": baseline_run_id,
                 "rows": rows,
                 "backends": sorted({row["backend"] for row in rows}),
             }
@@ -345,7 +409,10 @@ class Pipeline:
                 status="succeeded",
                 parent_run_id=parent_run_id,
                 metrics=Metrics(
-                    diagnostic={"runs_compared": len(records)}
+                    diagnostic={
+                        "runs_compared": len(records),
+                        "baseline_run_id": baseline_run_id,
+                    }
                 ),
             )
         except KeyboardInterrupt as exc:
@@ -368,7 +435,12 @@ class Pipeline:
         return StageOutcome(record=record, payload=payload)
 
     # -- orchestration -----------------------------------------------------
-    def run_all(self, *, prebuilt: ArtifactRef | None = None) -> PipelineResult:
+    def run_all(
+        self,
+        *,
+        prebuilt: ArtifactRef | None = None,
+        baseline_run_id: str | None = None,
+    ) -> PipelineResult:
         records: list[RunRecord] = []
         if self.meta.visibility == "blackbox":
             if prebuilt is None:
@@ -390,9 +462,34 @@ class Pipeline:
         records.append(evaluated.record)
         parent = evaluated.record.run_id
 
-        compared = self.compare([record.run_id for record in records], parent_run_id=parent)
+        compared = self.compare(
+            [record.run_id for record in records],
+            parent_run_id=parent,
+            baseline_run_id=baseline_run_id,
+        )
         records.append(compared.record)
         return PipelineResult(records=records, comparison=compared.payload or {})
+
+
+    def resume(
+        self,
+        artifact: ArtifactRef,
+        *,
+        parent_run_id: str,
+        baseline_run_id: str | None = None,
+    ) -> PipelineResult:
+        """Continue after an out-of-process quantize (validate/evaluate/compare)."""
+        validated = self.validate(artifact, parent_run_id=parent_run_id)
+        evaluated = self.evaluate(artifact, parent_run_id=validated.record.run_id)
+        compared = self.compare(
+            [parent_run_id, validated.record.run_id, evaluated.record.run_id],
+            parent_run_id=evaluated.record.run_id,
+            baseline_run_id=baseline_run_id,
+        )
+        return PipelineResult(
+            records=[validated.record, evaluated.record, compared.record],
+            comparison=compared.payload or {},
+        )
 
 
 def build_context(
@@ -405,6 +502,7 @@ def build_context(
     calibration_manifest: str | None = None,
     backend: str = "custom",
     code_commit: str = "",
+    env_extra: dict[str, Any] | None = None,
 ) -> RunContext:
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -417,4 +515,5 @@ def build_context(
         calibration_manifest=calibration_manifest,
         backend=backend,
         code_commit=code_commit,
+        env_extra=env_extra,
     )
