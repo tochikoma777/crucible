@@ -1,7 +1,30 @@
 # CHANGELOG
 
-> **当前版本**：v0.3 · **对应 tag**：`v0.2.0` · **更新日期**：2026-11-23
+> **当前版本**：v0.4 · **对应 tag**：`v0.3.0` · **更新日期**：2026-11-24
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
+
+## v0.3.0 — 2026-11-24
+
+M2 多方案统一评测。第三个代码里程碑。
+
+**新增**
+
+- `backends/llmcompressor.py`：`LlmCompressorW4A16` 泛化为 `algorithm=rtn/gptq` + `group_size=64/128`；adapter 名嵌入算法（`llmcompressor-w4a16-gptq` / `-g64`），RTN 名保持 M1 不变，config_hash 随之区分方法。
+- `ci/m2_methods.py`：`--method baseline/rtn/gptq/compare` 四阶段编排，`--group-size` 可选；FP16/RTN/GPTQ 同一协议（`max_memory={0:5GiB,cpu:8GiB}`、wikitext2 64×512）；量化后 `os.execv` 新进程隔离评估；`--resume-state` 续跑；compare 输出方法 × 指标矩阵（`m2_matrix.json`）。
+- `tests/test_m2_adapter.py`：GPTQ 名 / 算法 / group_size、非法参数拒绝、config_hash 区分、三方法 compare 恢复率方向（8 个测试）。
+
+**实测（本机 RTX 5060 Laptop 8 GB，同一协议）**
+
+- Qwen2.5-3B-Instruct，commit `aa8e7253…`；wikitext2 前 64×512 token。
+- 恢复率：RTN **0.7250** → GPTQ g128 **0.9432** → GPTQ g64 **0.9575**；PPL 11.1320（FP16）/ 15.3553（RTN）/ 11.8024（GPTQ g128）/ 11.6266（GPTQ g64）。
+- GPTQ g128 量化 349.3 s，g64 365.3 s；RTN 重跑 136.4 s，产物 sha256 与 M1 完全一致（可复现）。
+- 权重：FP16 5.76 GiB；W4A16 g128 1.92 GiB，g64 1.96 GiB。
+
+**边界**
+
+- 结论限定：GPTQ 改善 RTN 是本机 3B + wikitext2 实测；不覆盖 7B / 多数据集 / 多 seed 离散度。
+- 峰值显存仍是 HF 反量化后的 BF16 足迹，不代表 4-bit kernel 占用；TTFT / tok·s⁻¹ 噪声大，只作量级参考。
+- vLLM、7B 正式评测、UI、GGUF 生产未开始；失败 / 中断 Run 保留在 `runs/m2-methods/crucible.db`。
 
 ## v0.2.0 — 2026-11-23
 

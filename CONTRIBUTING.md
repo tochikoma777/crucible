@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.3 · **对应 tag**：`v0.2.0` · **更新日期**：2026-11-23
+> **当前版本**：v0.4 · **对应 tag**：`v0.3.0` · **更新日期**：2026-11-24
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -15,7 +15,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M1 实测 49 个，1 个 GPU 测试默认 skip）
+# 全部测试（M2 实测 57 个，1 个 GPU 测试默认 skip）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
@@ -26,6 +26,12 @@ CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v
 
 # M1 全链路（首次会下载约 6 GB 模型）
 .venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only
+
+# M2 三方法矩阵（FP16/RTN/GPTQ 同协议）
+.venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m2-methods
+.venv/bin/python -m ci.m2_methods --method rtn      --workdir runs/m2-methods
+.venv/bin/python -m ci.m2_methods --method gptq     --workdir runs/m2-methods
+.venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
 ```
 
 默认 `python3` 只跑 stdlib 单测；涉及 torch / transformers 的路径必须用 `.venv/bin/python`。
