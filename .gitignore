@@ -15,3 +15,5 @@ runs/
 
 # Tooling
 .pytest_cache/
+node_modules/
+web/package-lock.json

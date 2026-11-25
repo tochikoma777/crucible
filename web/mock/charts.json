@@ -1,0 +1,154 @@
+{
+  "mock": true,
+  "note": "组件级渲染测试用的 mock 数据，不是实测结果",
+  "pareto": {
+    "points": [
+      {
+        "run_id": "mock-fp16",
+        "adapter_name": "prebuilt-fp16",
+        "backend": "prebuilt",
+        "visibility": "blackbox",
+        "bits": 16,
+        "ppl": 11.132,
+        "recovery": 1.0,
+        "weight_bytes": 6183464935,
+        "ttft_seconds": 0.447844,
+        "tokens_per_second": 4.502
+      },
+      {
+        "run_id": "mock-rtn",
+        "adapter_name": "llmcompressor-w4a16-rtn",
+        "backend": "llmcompressor",
+        "visibility": "whitebox",
+        "bits": 4,
+        "ppl": 15.3553,
+        "recovery": 0.725,
+        "weight_bytes": 2064969188,
+        "ttft_seconds": 0.367684,
+        "tokens_per_second": 14.175
+      },
+      {
+        "run_id": "mock-gptq",
+        "adapter_name": "llmcompressor-w4a16-gptq",
+        "backend": "llmcompressor",
+        "visibility": "whitebox",
+        "bits": 4,
+        "ppl": 11.8024,
+        "recovery": 0.9432,
+        "weight_bytes": 2064969318,
+        "ttft_seconds": 1.015546,
+        "tokens_per_second": 8.579
+      }
+    ],
+    "x": "recovery",
+    "y": "weight_bytes",
+    "group_by": "backend",
+    "note": "mock 数据，仅用于组件渲染测试；真实图由 /charts 提供"
+  },
+  "bitwidth": {
+    "points": [
+      {
+        "run_id": "mock-fp16",
+        "adapter_name": "prebuilt-fp16",
+        "backend": "prebuilt",
+        "bits": 16,
+        "recovery": 1.0,
+        "weight_bytes": 6183464935
+      },
+      {
+        "run_id": "mock-rtn",
+        "adapter_name": "llmcompressor-w4a16-rtn",
+        "backend": "llmcompressor",
+        "bits": 4,
+        "recovery": 0.725,
+        "weight_bytes": 2064969188
+      }
+    ],
+    "x": "bits",
+    "y": "recovery",
+    "note": "bits 由 adapter_name 派生，不是 Run Record 字段"
+  },
+  "layer_sensitivity": {
+    "points": [
+      { "run_id": "mock-rtn", "layer": "q_proj", "group": "layer_0", "error": 0.012 },
+      { "run_id": "mock-rtn", "layer": "v_proj", "group": "layer_0", "error": 0.018 }
+    ],
+    "mock": true,
+    "warning": "mock 占位，待 M4/M5 采集；metrics.diagnostic.layer_error 尚无真值"
+  },
+  "lineage": {
+    "by_run_id": {
+      "mock-fp16": {
+        "run_id": "mock-fp16",
+        "parent_run_id": null,
+        "created_at": "2026-11-25T00:00:00.000000+00:00",
+        "provenance": {
+          "code_commit": "mock",
+          "config_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "env_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "seed": 7,
+          "model_id": "Qwen/Qwen2.5-3B-Instruct",
+          "model_revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+          "calibration_manifest": null,
+          "recipe_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "adapter_name": "prebuilt-fp16",
+          "adapter_version": "0.1.0",
+          "visibility": "blackbox"
+        },
+        "execution": {
+          "backend": "prebuilt",
+          "stage": "evaluate",
+          "status": "succeeded",
+          "started_at": "2026-11-25T00:00:00.000000+00:00",
+          "finished_at": null
+        },
+        "metrics": {
+          "quality": { "ppl": 11.132 },
+          "efficiency": { "weight_bytes": 6183464935 },
+          "diagnostic": {}
+        },
+        "artifacts": []
+      },
+      "mock-rtn": {
+        "run_id": "mock-rtn",
+        "parent_run_id": "mock-fp16",
+        "created_at": "2026-11-25T00:00:01.000000+00:00",
+        "provenance": {
+          "code_commit": "mock",
+          "config_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "env_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "seed": 7,
+          "model_id": "Qwen/Qwen2.5-3B-Instruct",
+          "model_revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+          "calibration_manifest": null,
+          "recipe_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "adapter_name": "llmcompressor-w4a16-rtn",
+          "adapter_version": "0.1.0",
+          "visibility": "whitebox"
+        },
+        "execution": {
+          "backend": "llmcompressor",
+          "stage": "evaluate",
+          "status": "succeeded",
+          "started_at": "2026-11-25T00:00:01.000000+00:00",
+          "finished_at": null
+        },
+        "metrics": {
+          "quality": { "ppl": 15.3553 },
+          "efficiency": { "weight_bytes": 2064969188 },
+          "diagnostic": {}
+        },
+        "artifacts": [
+          {
+            "artifact_uri": "file:///tmp/mock-artifact",
+            "artifact_sha256": "db894eff5a9dccdfa51c826eaf7652059822dbabdf01d5da54875161cb66fce6",
+            "size_bytes": 2064969188,
+            "retain_policy": "keep",
+            "artifact_format": "compressed-tensors",
+            "artifact_kind": "directory"
+          }
+        ]
+      }
+    }
+  }
+}

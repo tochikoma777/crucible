@@ -1,0 +1,6 @@
+# M3 panel: FastAPI service + HTTP test client, installed into .venv.
+# Keep separate from requirements-m1.txt (M1 quantization deps).
+# Versions below are installed and verified in .venv on 2026-11-25.
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.28.1
