@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.4 · **对应 tag**：`v0.3.0` · **更新日期**：2026-11-24
+> **当前版本**：v0.5 · **对应 tag**：`v0.4.0` · **更新日期**：2026-11-25
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -8,6 +8,7 @@
 - Python ≥ 3.10；M0 冒烟与单测零第三方依赖，纯 CPU；
 - M1 真实量化使用独立 `.venv`，版本锁见 `requirements-m1.txt`（torch cu128 / transformers 5.21 / llmcompressor 0.15）；
 - 实测环境为 RTX 5060 Laptop 8 GB（sm_120），CUDA 12.8 wheel；其他卡需自行验证。
+- M3 面板另需 Node ≥ 18：Python 侧 `fastapi` / `uvicorn` / `httpx` 见 `requirements-web.txt`，前端 `react` / `react-dom` / `echarts` 见 `web/package.json`（`cd web && npm install`；`package-lock.json` 与 `node_modules/` 不入库）。
 
 ## 运行与测试
 
@@ -32,6 +33,11 @@ CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v
 .venv/bin/python -m ci.m2_methods --method rtn      --workdir runs/m2-methods
 .venv/bin/python -m ci.m2_methods --method gptq     --workdir runs/m2-methods
 .venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
+
+# M3 面板：API + 前端组件测试
+.venv/bin/pip install -r requirements-web.txt
+cd web && npm install && npm test
+.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000
 ```
 
 默认 `python3` 只跑 stdlib 单测；涉及 torch / transformers 的路径必须用 `.venv/bin/python`。

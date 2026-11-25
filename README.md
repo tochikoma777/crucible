@@ -2,8 +2,8 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.3.0（M2 多方案统一评测）· **对应 tag**：`v0.3.0`
-> **状态**：M0 骨架 + M1 单方案（llmcompressor W4A16 RTN）+ M2 多方案矩阵（FP16 / RTN / GPTQ）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.4.0（M3 面板首版）· **对应 tag**：`v0.4.0`
+> **状态**：M0 骨架 + M1 单方案（RTN）+ M2 多方案矩阵（FP16 / RTN / GPTQ）+ M3 面板首版（四类图 + 下钻）；质量结论仅限本机实测，见下文。
 
 ## 5 分钟上手
 
@@ -32,6 +32,10 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | M1 全链路（首次） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only` |
 | M1 复用基线 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
 | M2 三方法矩阵 | 依次执行：`--method baseline` → `rtn` → `gptq` → `compare`（`ci/m2_methods.py`，`--group-size 64/128` 可选） |
+| 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |
+| 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
+| 前端组件测试 | `cd web && npm test`（Node ≥ 18） |
+| 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html` |
 
 M1 依赖与版本见 `requirements-m1.txt`；模型与数据源、实测数字见 `docs/记录/数据源手册.md`。
 
@@ -48,7 +52,7 @@ M1 依赖与版本见 `requirements-m1.txt`；模型与数据源、实测数字�
 | `eval/` | PPL（wikitext2）+ 生成效率探针；进程隔离评估 |
 | `registry/` | 模型、校准集、产物缓存（M1 已有 CalibrationManifest） |
 | `env/` | 硬件探测与 VRAM 预算（M1 起接入） |
-| `api/` `web/` | FastAPI 与 React 面板（M3 起接入） |
+| `api/` `web/` | FastAPI 输出 Run Record JSON 与图表视图；React + ECharts 四类图与下钻（M3 已实现） |
 | `ci/` | 冒烟回归；tiny 随机模型冒烟、M1 单方法、M2 多方法矩阵 |
 | `tests/` | stdlib unittest 测试 |
 | `docs/` | 设计、执行、决策、状态与任务卡 |
@@ -103,9 +107,27 @@ HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1 \
 
 结论：**GPTQ 把恢复率从 RTN 的 0.725 提到 0.943（g128）/ 0.958（g64）——M1 的 0.725 是 RTN 方法下限，不是 W4A16 或协议问题。** 峰值显存仍是 HF 反量化足迹，不代表 4-bit kernel；TTFT / tok·s⁻¹ 噪声大，只作量级参考。
 
+## M3 面板首版（本机实测）
+
+L5 以 `RunStore` 为源，`api/` 输出 L4 Run Record JSON 与图表视图；`web/` 用 React + ECharts 渲染四类图并点图下钻，前端不直接读 SQLite。
+
+```bash
+.venv/bin/pip install -r requirements-web.txt
+cd web && npm install
+# 终端 A：API
+.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000
+# 终端 B：页面（Node ≥ 18 仅测试需要）
+python3 -m http.server 8080
+```
+
+- 端点：`GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库用 `CRUCIBLE_DB=<db>` 或 `?db=<db>`（默认 `runs/m2-methods/crucible.db`）。
+- 四类图：Pareto（`recovery` × `weight_bytes`，按 `execution.backend` 分组）、bitwidth（`bits` × `recovery`）、逐层敏感度热力（⚠️ mock 占位，无真值）、Run 血缘（点图下钻到单次 Run 全链路）。
+- 契约说明：`recovery` 由 `eval/recovery.py` 从真实 PPL 派生，`bits` 从 `adapter_name` 派生；两者都不是 Run Record 存储字段，`api/` 不写回 schema。
+- 实测：API 读 M2 库 `/runs` 200（11 条）、`/charts` 200（4 点），恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`；真实数据渲染 SVG 通过；`cd web && npm test` 6/6。
+
 ## 未覆盖
 
-vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、UI / API、GGUF 量化生产。后续里程碑见 `docs/设计方案.md` §10。
+vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、报告导出、AWQ 方法（M4）、GGUF 量化生产；逐层敏感度真值未采集（M3 用 mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
 
 ## 文档与许可
 

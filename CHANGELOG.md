@@ -1,7 +1,32 @@
 # CHANGELOG
 
-> **当前版本**：v0.4 · **对应 tag**：`v0.3.0` · **更新日期**：2026-11-24
+> **当前版本**：v0.5 · **对应 tag**：`v0.4.0` · **更新日期**：2026-11-25
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
+
+## v0.4.0 — 2026-11-25
+
+M3 面板首版。第四个代码里程碑。
+
+**新增**
+
+- `api/contract.py`：L4 Run Record 原样输出的 JSON 契约；恢复率经 `eval/recovery.py` 从真实 PPL 派生，bitwidth 从 `adapter_name` 派生；视图字段不写回 schema，前端不读 SQLite 原始表。
+- `api/app.py`：FastAPI 端点 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`，经 `RunStore.list_runs` / `get` 读取；`CRUCIBLE_DB` 或 `?db=` 选库；无鉴权 / 多用户。
+- `web/`：React + ECharts 四类图（Pareto 按 `execution.backend` 分组、bitwidth、逐层敏感度 mock 标 ⚠️、Run 血缘）与点图下钻；零构建（UMD + ESM），`npm test` 6 项组件级测试。
+- `requirements-web.txt`：锁定 fastapi 0.165.0 / uvicorn 0.54.0 / httpx 0.28.1；`web/package.json` 锁定 react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0。
+- `tests/test_api.py`（stdlib 契约）+ `tests/test_api_http.py`（`.venv` 端点）；64 个 unittest（原 57 + 7）。
+
+**实测**
+
+- uvicorn 实跑：`GET /runs` 200 / 11 条，`GET /charts` 200 / 4 点，恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`，与 M2 矩阵一致。
+- M2 真实数据喂前端渲染四类图通过；ECharts SVG：pareto 10000 B / bitwidth 7907 B / 热力图 14807 B。
+- 测试：64 unittest（stdlib 4 skip / `.venv` 1 GPU skip；GPU 开关 1 通过）+ 前端 6/6 + CPU 冒烟非空；覆盖率未采集 ⚠️。
+
+**边界**
+
+- 逐层敏感度无真值，mock 标 ⚠️「待 M4/M5 采集」；不冒充实测。
+- bits / recovery 是视图派生字段，真实 Run Record 无 `quality.recovery` / `scheme.bits`。
+- 报告导出、AWQ、插件模板、PR 冒烟回归属 M4；7B / vLLM / GGUF 生产 / 多数据集离散度未开始。
+- `echarts@5.5.1` 有 XSS 公告（GHSA-fgmj-fm8m-jvvx），已升级 `6.1.0`，`npm audit` 0 漏洞。
 
 ## v0.3.0 — 2026-11-24
 
