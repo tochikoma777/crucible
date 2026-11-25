@@ -12,6 +12,7 @@ invocations (each a fresh process):
     .venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m2-methods
     .venv/bin/python -m ci.m2_methods --method rtn      --workdir runs/m2-methods
     .venv/bin/python -m ci.m2_methods --method gptq     --workdir runs/m2-methods
+    .venv/bin/python -m ci.m2_methods --method awq      --workdir runs/m2-methods
     .venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
 
 Run ids and artifact refs are threaded between invocations through
@@ -40,7 +41,7 @@ DEFAULT_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 DEFAULT_REVISION = "aa8e72537993ba99e69dfaafa59ed015b17504d1"
 STATE_FILENAME = "m2_state.json"
 MAX_MEMORY = {0: "5GiB", "cpu": "8GiB"}
-METHODS = ("baseline", "rtn", "gptq", "compare")
+METHODS = ("baseline", "rtn", "gptq", "awq", "compare")
 
 
 def _log(message: str) -> None:
@@ -84,7 +85,7 @@ def _save_state(workdir: Path, state: dict[str, Any]) -> None:
 
 
 def _method_key(algorithm: str, group_size: int) -> str:
-    """State-key suffix: ``rtn`` / ``gptq`` for the default group, else ``gptq-g64``."""
+    """State-key suffix: algorithm for the default group, else ``<algorithm>-g64``."""
     return algorithm if group_size == 128 else f"{algorithm}-g{group_size}"
 
 
@@ -311,24 +312,30 @@ def _compare(args: argparse.Namespace, workdir: Path) -> None:
     store = RunStore(workdir / "crucible.db")
     state = _load_state(workdir)
     baseline_run_id = state.get("baseline_run_id")
-    rtn_run_id = state.get("rtn_eval_run_id")
-    gptq_run_id = state.get("gptq_eval_run_id")
-    missing = [
-        name
-        for name, value in (
-            ("baseline", baseline_run_id),
-            ("rtn", rtn_run_id),
-            ("gptq", gptq_run_id),
-        )
-        if not value
-    ]
-    if missing:
-        raise SystemExit(f"missing evaluate run ids for: {', '.join(missing)}")
-
+    if not baseline_run_id:
+        raise SystemExit("missing evaluate run id for: baseline")
     baseline = store.get(baseline_run_id)
-    rtn = store.get(rtn_run_id)
-    gptq = store.get(gptq_run_id)
-    assert baseline and rtn and gptq
+    assert baseline
+
+    # M4 can run AWQ in its own workdir, so only the baseline is mandatory;
+    # every quantized method is optional but at least one must be present.
+    run_ids = {
+        "rtn": state.get("rtn_eval_run_id"),
+        "gptq": state.get("gptq_eval_run_id"),
+        "awq": state.get("awq_eval_run_id"),
+        "gptq-g64": state.get("gptq-g64_eval_run_id"),
+    }
+    available = {key: value for key, value in run_ids.items() if value}
+    if not available:
+        raise SystemExit(
+            "missing evaluate run ids for all methods; run a quantize method first"
+        )
+    method_records: dict[str, Any] = {}
+    for key, run_id in available.items():
+        record = store.get(run_id)
+        if record is None:
+            raise SystemExit(f"evaluate run id not found in store: {run_id}")
+        method_records[key] = record
 
     def _row(record, key: str | None) -> dict[str, Any]:
         eff = record.metrics.efficiency
@@ -346,16 +353,12 @@ def _compare(args: argparse.Namespace, workdir: Path) -> None:
             ),
         }
 
-    rows = [
-        _row(baseline, None),
-        _row(rtn, "rtn"),
-        _row(gptq, "gptq"),
-    ]
-    gptq_g64_run_id = state.get("gptq-g64_eval_run_id")
-    if gptq_g64_run_id:
-        gptq_g64 = store.get(gptq_g64_run_id)
-        assert gptq_g64
-        rows.append(_row(gptq_g64, "gptq-g64"))
+    rows = [_row(baseline, None)]
+    for key in ("rtn", "gptq", "awq", "gptq-g64"):
+        if key in method_records:
+            rows.append(_row(method_records[key], key))
+    awq_run_id = run_ids["awq"]
+    gptq_g64_run_id = run_ids["gptq-g64"]
     for row in rows:
         ppl = row["ppl"]
         base_ppl = baseline.metrics.quality.get("ppl")
@@ -364,8 +367,9 @@ def _compare(args: argparse.Namespace, workdir: Path) -> None:
         )
     matrix = {
         "baseline_run_id": baseline_run_id,
-        "rtn_eval_run_id": rtn_run_id,
-        "gptq_eval_run_id": gptq_run_id,
+        "rtn_eval_run_id": run_ids["rtn"],
+        "gptq_eval_run_id": run_ids["gptq"],
+        "awq_eval_run_id": awq_run_id,
         "gptq_g64_eval_run_id": gptq_g64_run_id,
         "protocol": {
             "max_memory": {str(k): v for k, v in MAX_MEMORY.items()},
@@ -413,6 +417,8 @@ def main() -> None:
         _quantize(args, workdir, "rtn")
     elif args.method == "gptq":
         _quantize(args, workdir, "gptq")
+    elif args.method == "awq":
+        _quantize(args, workdir, "awq")
     elif args.method == "compare":
         _compare(args, workdir)
 

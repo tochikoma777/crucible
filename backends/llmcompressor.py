@@ -1,12 +1,15 @@
-"""L2 adapter: llmcompressor W4A16 weight-only quantization (RTN or GPTQ).
+"""L2 adapter: llmcompressor W4A16 weight-only quantization (RTN, GPTQ or AWQ).
 
 The module stays importable without torch; heavy imports happen in ``produce``
 so the stdlib test suite can describe the adapter on a CPU-only machine.
 
 ``LlmCompressorW4A16(algorithm="gptq")`` is the same weight-only W4A16
 group_size=128 scheme produced with llmcompressor's GPTQModifier instead of the
-default round-to-nearest QuantizationModifier. The adapter name embeds the
-algorithm so RTN and GPTQ get distinct config hashes and run records.
+default round-to-nearest QuantizationModifier. ``algorithm="awq"`` uses the
+activation-driven AWQ transform plus a W4A16_ASYM quantization modifier (the
+0.15 split recipe); llmcompressor 0.15 no longer exposes a single AWQModifier
+that quantizes on its own. The adapter name embeds the algorithm so RTN, GPTQ
+and AWQ get distinct config hashes and run records.
 """
 
 from __future__ import annotations
@@ -21,10 +24,10 @@ from methods.base import ArtifactRef, MethodMeta, RunContext, save_artifact_dir
 
 WIKITEXT_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
 
-ALGORITHMS = ("rtn", "gptq")
+ALGORITHMS = ("rtn", "gptq", "awq")
 
 
-def _config_groups(group_size: int) -> dict[str, Any]:
+def _config_groups(group_size: int, symmetric: bool = True) -> dict[str, Any]:
     """config_groups for a non-preset group size (e.g. 64 instead of 128)."""
     return {
         "group_0": {
@@ -34,7 +37,7 @@ def _config_groups(group_size: int) -> dict[str, Any]:
             "weights": {
                 "num_bits": 4,
                 "type": "int",
-                "symmetric": True,
+                "symmetric": symmetric,
                 "strategy": "group",
                 "group_size": group_size,
             },
@@ -57,6 +60,11 @@ class LlmCompressorW4A16:
         base = f"llmcompressor-w4a16-{algorithm}"
         self.name = base if group_size == 128 else f"{base}-g{group_size}"
 
+    @property
+    def scheme_name(self) -> str:
+        """AWQ is asymmetric in llmcompressor's 0.15 recipe; RTN/GPTQ are symmetric."""
+        return "W4A16_ASYM" if self.algorithm == "awq" else "W4A16"
+
     def describe(self, ctx: RunContext) -> MethodMeta:
         return MethodMeta(
             name=self.name,
@@ -64,11 +72,11 @@ class LlmCompressorW4A16:
             backend=self.backend,
             version=self.version,
             description=(
-                f"compressed-tensors W4A16, {self.algorithm.upper()}, "
+                f"compressed-tensors {self.scheme_name}, {self.algorithm.upper()}, "
                 f"group_size={self.group_size}."
             ),
             extra={
-                "scheme": "W4A16",
+                "scheme": self.scheme_name,
                 "algorithm": self.algorithm,
                 "group_size": self.group_size,
                 "library": _library_versions(),
@@ -113,7 +121,24 @@ class LlmCompressorW4A16:
         )
         target = _decoder_layer_name(model)
         common = {"ignore": ["lm_head"]}
-        if self.group_size == 128:
+        if self.algorithm == "awq":
+            # 0.15 splits AWQ into an activation-driven transform (channel
+            # scaling) plus a quantization modifier; the transform alone does
+            # not produce a compressed checkpoint. Qwen2 mappings resolve from
+            # the model class via AWQ_MAPPING_REGISTRY.
+            from llmcompressor.modifiers.transform import AWQModifier
+
+            if self.group_size == 128:
+                quant = QuantizationModifier(
+                    targets="Linear", scheme=self.scheme_name, **common
+                )
+            else:
+                quant = QuantizationModifier(
+                    config_groups=_config_groups(self.group_size, symmetric=False),
+                    **common,
+                )
+            modifier: Any = [AWQModifier(), quant]
+        elif self.group_size == 128:
             scheme: Any = "W4A16"
             if self.algorithm == "gptq":
                 modifier = GPTQModifier(targets="Linear", scheme=scheme, **common)
@@ -148,7 +173,7 @@ class LlmCompressorW4A16:
                 {
                     "adapter": self.name,
                     "backend": self.backend,
-                    "scheme": "W4A16",
+                    "scheme": self.scheme_name,
                     "algorithm": self.algorithm,
                     "group_size": self.group_size,
                     "ignore": ["lm_head"],

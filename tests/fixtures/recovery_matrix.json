@@ -1,0 +1,34 @@
+{
+  "source": "docs/记录/数据源手册.md §8（M2 实测，2026-11-24）；仅作恢复率门禁回归 fixture，不是验收真值",
+  "protocol": {
+    "max_memory": {"0": "5GiB", "cpu": "8GiB"},
+    "ppl_windows": 64,
+    "seq_len": 512
+  },
+  "rows": [
+    {
+      "run_id": "fixture-baseline",
+      "adapter_name": "prebuilt-fp16",
+      "ppl": 11.132,
+      "recovery_ppl": null
+    },
+    {
+      "run_id": "fixture-rtn-g128",
+      "adapter_name": "llmcompressor-w4a16-rtn",
+      "ppl": 15.3553,
+      "recovery_ppl": 0.725
+    },
+    {
+      "run_id": "fixture-gptq-g128",
+      "adapter_name": "llmcompressor-w4a16-gptq",
+      "ppl": 11.8024,
+      "recovery_ppl": 0.9432
+    },
+    {
+      "run_id": "fixture-gptq-g64",
+      "adapter_name": "llmcompressor-w4a16-gptq-g64",
+      "ppl": 11.6266,
+      "recovery_ppl": 0.9575
+    }
+  ]
+}

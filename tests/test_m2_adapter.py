@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
+from argparse import Namespace
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 from backends.llmcompressor import LlmCompressorW4A16
@@ -11,7 +15,7 @@ from core.hashing import config_hash
 from core.records import Metrics
 from core.store import RunStore
 from runners.pipeline import Pipeline
-from tests.support import sample_context, sample_record
+from tests.support import sample_context, sample_provenance, sample_record
 
 
 class LlmCompressorAdapterTest(unittest.TestCase):
@@ -24,9 +28,14 @@ class LlmCompressorAdapterTest(unittest.TestCase):
         adapter = LlmCompressorW4A16(algorithm="gptq")
         self.assertEqual(adapter.name, "llmcompressor-w4a16-gptq")
 
+    def test_awq_adapter_gets_distinct_name(self) -> None:
+        adapter = LlmCompressorW4A16(algorithm="awq")
+        self.assertEqual(adapter.name, "llmcompressor-w4a16-awq")
+        self.assertEqual(adapter.algorithm, "awq")
+
     def test_invalid_algorithm_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            LlmCompressorW4A16(algorithm="awq")
+            LlmCompressorW4A16(algorithm="unknown")
 
     def test_group_size_64_gets_distinct_name(self) -> None:
         self.assertEqual(
@@ -46,6 +55,41 @@ class LlmCompressorAdapterTest(unittest.TestCase):
             self.assertEqual(meta.extra["algorithm"], "gptq")
             self.assertEqual(meta.extra["group_size"], 128)
             self.assertEqual(meta.extra["scheme"], "W4A16")
+
+    def test_awq_describe_reports_asymmetric_scheme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = sample_context(Path(tmp))
+            meta = LlmCompressorW4A16(algorithm="awq").describe(ctx)
+            self.assertEqual(meta.name, "llmcompressor-w4a16-awq")
+            self.assertEqual(meta.extra["algorithm"], "awq")
+            self.assertEqual(meta.extra["scheme"], "W4A16_ASYM")
+            self.assertEqual(meta.extra["group_size"], 128)
+
+    def test_awq_group_size_64_gets_distinct_name(self) -> None:
+        self.assertEqual(
+            LlmCompressorW4A16(algorithm="awq", group_size=64).name,
+            "llmcompressor-w4a16-awq-g64",
+        )
+
+    def test_awq_and_gptq_have_distinct_config_hash(self) -> None:
+        def digest(adapter_name: str) -> str:
+            return config_hash(
+                {
+                    "name": "qwen2.5-3b-w4a16",
+                    "scheme": {"bits": 4, "group_size": 128},
+                },
+                seed=7,
+                model_id="Qwen/Qwen2.5-3B-Instruct",
+                model_revision="commit",
+                backend="llmcompressor",
+                adapter_name=adapter_name,
+                adapter_version="0.1.0",
+            )
+
+        self.assertNotEqual(
+            digest("llmcompressor-w4a16-awq"),
+            digest("llmcompressor-w4a16-gptq"),
+        )
 
     def test_rtn_and_gptq_have_distinct_config_hash(self) -> None:
         recipe = {
@@ -111,6 +155,85 @@ class ThreeWayCompareTest(unittest.TestCase):
             rows["gptq-eval"]["recovery"]["ppl"],
             rows["rtn-eval"]["recovery"]["ppl"],
         )
+
+    def test_compare_matrix_includes_awq_row(self) -> None:
+        from ci.m2_methods import METHODS, _compare, _method_key
+
+        self.assertIn("awq", METHODS)
+        self.assertEqual(_method_key("awq", 128), "awq")
+        self.assertEqual(_method_key("awq", 64), "awq-g64")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            store = RunStore(workdir / "crucible.db")
+            self.addCleanup(store.close)
+            specs = (
+                ("fp16-eval", "prebuilt-fp16", 11.0),
+                ("rtn-eval", "llmcompressor-w4a16-rtn", 15.0),
+                ("gptq-eval", "llmcompressor-w4a16-gptq", 12.0),
+                ("awq-eval", "llmcompressor-w4a16-awq", 12.5),
+            )
+            for run_id, adapter_name, ppl in specs:
+                record = sample_record(
+                    run_id=run_id,
+                    provenance=sample_provenance(adapter_name=adapter_name),
+                    metrics=Metrics(quality={"ppl": ppl}),
+                )
+                record.execution.stage = "evaluate"
+                store.save(record)
+            (workdir / "m2_state.json").write_text(
+                json.dumps(
+                    {
+                        "baseline_run_id": "fp16-eval",
+                        "rtn_eval_run_id": "rtn-eval",
+                        "gptq_eval_run_id": "gptq-eval",
+                        "awq_eval_run_id": "awq-eval",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with redirect_stdout(StringIO()):
+                _compare(Namespace(ppl_windows=64, seq_len=512), workdir)
+            matrix = json.loads((workdir / "m2_matrix.json").read_text(encoding="utf-8"))
+
+        rows = {row["run_id"]: row for row in matrix["rows"]}
+        self.assertEqual(matrix["awq_eval_run_id"], "awq-eval")
+        self.assertEqual(rows["awq-eval"]["adapter_name"], "llmcompressor-w4a16-awq")
+        self.assertAlmostEqual(rows["awq-eval"]["recovery_ppl"], 0.88)
+
+    def test_compare_allows_awq_only_workdir(self) -> None:
+        from ci.m2_methods import _compare
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            store = RunStore(workdir / "crucible.db")
+            self.addCleanup(store.close)
+            for run_id, adapter_name, ppl in (
+                ("fp16-eval", "prebuilt-fp16", 11.0),
+                ("awq-eval", "llmcompressor-w4a16-awq", 12.0),
+            ):
+                record = sample_record(
+                    run_id=run_id,
+                    provenance=sample_provenance(adapter_name=adapter_name),
+                    metrics=Metrics(quality={"ppl": ppl}),
+                )
+                record.execution.stage = "evaluate"
+                store.save(record)
+            (workdir / "m2_state.json").write_text(
+                json.dumps(
+                    {"baseline_run_id": "fp16-eval", "awq_eval_run_id": "awq-eval"}
+                ),
+                encoding="utf-8",
+            )
+            with redirect_stdout(StringIO()):
+                _compare(Namespace(ppl_windows=64, seq_len=512), workdir)
+            matrix = json.loads((workdir / "m2_matrix.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            [row["run_id"] for row in matrix["rows"]], ["fp16-eval", "awq-eval"]
+        )
+        self.assertEqual(matrix["rtn_eval_run_id"], None)
+        self.assertEqual(matrix["gptq_eval_run_id"], None)
 
 
 if __name__ == "__main__":

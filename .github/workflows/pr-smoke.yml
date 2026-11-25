@@ -1,0 +1,26 @@
+name: PR smoke regression
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: stdlib tests
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: four-stage CPU smoke
+        run: python3 -m ci.tiny_model --workdir runs/pr-smoke --seed 7 --samples 64
+
+      - name: recovery gate
+        # Default checks data integrity only. To enforce a threshold, append
+        # `--min-recovery <float>`; 0.95 is an external reference, not our truth.
+        run: python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
