@@ -1,7 +1,33 @@
 # CHANGELOG
 
-> **当前版本**：v0.5 · **对应 tag**：`v0.4.0` · **更新日期**：2026-11-25
+> **当前版本**：v0.6 · **对应 tag**：`v0.5.0` · **更新日期**：2026-11-25
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
+
+## v0.5.0 — 2026-11-25
+
+M4 扩展与 CI。第五个代码里程碑。
+
+**新增**
+
+- `backends/llmcompressor.py`：`algorithm=awq` 第三个白盒方法，adapter 名 `llmcompressor-w4a16-awq`；llmcompressor 0.15 拆为 `transform.AWQModifier` + `QuantizationModifier(scheme="W4A16_ASYM")`，与 RTN / GPTQ 的 config_hash 区分。
+- `ci/m2_methods.py`：`--method awq`；compare 允许独立 workdir 只有 baseline + 已跑方法；M2 的 RTN / GPTQ 路径不变。
+- `ci/plugin_template/`：一个贡献 = 一个实现 `MethodAdapter` 的 Python 文件 + recipe + 冒烟测试；`tests/test_plugin_template.py` 验证四阶段跑通、内容寻址与 CLI。
+- `ci/recovery_gate.py` + `tests/fixtures/recovery_matrix.json` + `.github/workflows/pr-smoke.yml`：PR 跑 stdlib 全量 + tiny 冒烟 + 恢复率门禁；门禁默认只验数据完整性，`--min-recovery` 可选阈值，失败输出含 matrix 路径与 run_id。
+- `api/report.py`：从 `RunStore` 导出方法 × 指标矩阵与 Run 血缘（recipe / config hash、环境 digest、校准集、seed、指标、产物路径），Markdown / JSON 两种输出；前端不读 SQLite 原始表的口径不变。
+- 测试：87 个 unittest（原 64 + 23），前端 `npm test` 仍 6/6。
+
+**实测**
+
+- AWQ（Qwen2.5-3B-Instruct `aa8e7253…`，同 M2 协议）：PPL **12.0755**、恢复率 **0.9219**、权重 2,075,838,526 B（1.93 GiB）、峰值显存 6,641,703,424 B（6.18 GiB）、量化 2091.7 s（约 35 min）；5 条 Run 全部 succeeded，证据在 `runs/m4-awq/`。
+- 结论：AWQ 高于 RTN 0.725，但未改善 M2 的 GPTQ 0.9432（g128）/ 0.9575（g64）。
+- 门禁在 fixture 与真实 M4 矩阵均 PASS；PR 三步（全量 / 冒烟 / 门禁）本地实跑通过。
+- 测试：87 unittest（stdlib 4 skip / `.venv` 1 GPU skip）+ 前端 6/6；覆盖率未采集 ⚠️。
+
+**边界**
+
+- AWQ 用 llmcompressor 0.15 官方两步配方（ASYM），与 RTN / GPTQ 的 symmetric W4A16 有 scheme 差异；对比结论须写明。
+- 峰值显存仍是 HF 反量化足迹，不代表 4-bit kernel；效率受 CPU offload 影响，只作量级参考。
+- 未开始：7B 正式评测、vLLM kernel、多数据集 / 多 seed、GGUF 生产、英文 README、社区结果 schema；逐层敏感度真值仍未采集（mock 标 ⚠️）。
 
 ## v0.4.0 — 2026-11-25
 

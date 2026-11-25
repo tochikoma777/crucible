@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.5 · **对应 tag**：`v0.4.0` · **更新日期**：2026-11-25
+> **当前版本**：v0.6 · **对应 tag**：`v0.5.0` · **更新日期**：2026-11-25
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -16,7 +16,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M2 实测 57 个，1 个 GPU 测试默认 skip）
+# 全部测试（M4 实测 87 个，默认 skip 4 = 1 GPU + 3 HTTP）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
@@ -38,6 +38,14 @@ CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v
 .venv/bin/pip install -r requirements-web.txt
 cd web && npm install && npm test
 .venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000
+
+# M4：AWQ、插件模板、恢复率门禁、报告导出
+.venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m4-awq
+.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq
+.venv/bin/python -m ci.m2_methods --method compare --workdir runs/m4-awq
+python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke
+python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
+python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
 ```
 
 默认 `python3` 只跑 stdlib 单测；涉及 torch / transformers 的路径必须用 `.venv/bin/python`。
@@ -73,7 +81,7 @@ class MyMethod:
 ```
 
 把产物写入 `ctx.workdir/artifacts/`：单文件用 `methods.save_artifact`，目录（如 compressed-tensors）用 `methods.save_artifact_dir`，两者都得到内容寻址的 `ArtifactRef`；
-黑盒方法不实现量化，直接返回已有产物的引用。评测层不区分白盒 / 黑盒。
+黑盒方法不实现量化，直接返回已有产物的引用。评测层不区分白盒 / 黑盒。可直接复制 `ci/plugin_template/example_adapter.py`：adapter、recipe 与 CLI 在一个文件里，配 `tests/test_plugin_template.py` 冒烟测试；接入不改 `MethodAdapter` 契约与 L4 schema。
 
 ## 文档分工
 

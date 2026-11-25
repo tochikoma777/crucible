@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.6 · **对应 tag**：`v0.4.0` · **生成日期**：2026-11-25（M3 面板首版收尾）
+> **当前版本**：v1.7 · **对应 tag**：`v0.5.0` · **生成日期**：2026-11-25（M4 扩展与 CI 收尾）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -13,7 +13,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架 + M1 单方案（RTN）+ M2 多方案矩阵（FP16 / RTN / GPTQ）+ M3 面板首版（四类图 + 下钻）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限，不是 W4A16 / 协议问题。**尚未建立**：vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、报告导出、AWQ（M4）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 生产、英文 README、社区结果 schema（M5 及以后）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -36,14 +36,19 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | 创建 `.venv` + 装依赖 | `python3 -m venv .venv && .venv/bin/pip install -r requirements-m1.txt` |
 | 跑全部测试 | `python3 -m unittest discover -s tests -t . -v` |
 | 跑单个测试 | `python3 -m unittest tests.test_pipeline.PipelineTest.test_rerun_is_idempotent_for_the_artifact -v` |
+| 跑单模块全部用例 | `python3 -m unittest tests.test_hashing -v`（`tests.test_<模块>` 形式，某模块回归时用） |
 | GPU 测试（显式开关） | `CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v` |
 | M1 全链路 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only`（另有 `--skip-baseline` 跳过基线、`--resume-state` 续跑） |
 | M1 复用 FP16 基线（不重跑基线） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
 | M2 三方法矩阵 | `ci/m2_methods.py`：`--method baseline` → `rtn` → `gptq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method gptq --group-size 64 --workdir runs/m2-methods`（`--group-size 64/128` 可选；`--resume-state` 续跑；workdir 默认 `runs/m2-methods`） |
+| M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
+| 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
+| 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
+| 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（另支持 `--format json`；前端仍不读 SQLite 原始表） |
 | CPU 四阶段冒烟 | `python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64`（另有 `--bits` / `--db` 可调） |
 | 查冒烟记录条数 | `python3 -c "from core.store import RunStore; print(RunStore('runs/smoke/crucible.db').count())"` |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install`（Node ≥ 18） |
-| 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000`；端点 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库 `CRUCIBLE_DB=<db>` 或 `?db=<db>` |
+| 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000`；端点 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库 `CRUCIBLE_DB=<db>` 或 `?db=<db>`，**默认库 `runs/m2-methods/crucible.db`**（裸启即读 M2 数据）；`/runs` 另支持 `stage` / `status` / `limit` 过滤 |
 | 前端组件测试 | `cd web && npm test`（6 项；React SSR + 分组 / 下钻通路 / visualMap 回归） |
 | 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html`（跨域时页面用 `window.CRUCIBLE_API` 指向 API） |
 
@@ -66,12 +71,17 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 |---|---|
 | `core/` `methods/` `runners/` `eval/` `backends/` `registry/` `ci/` `tests/` | M0–M2 已实现，可改可测 |
 | `api/` `web/` | M3 已实现：`api/` FastAPI 输出 Run Record JSON 与图表视图；`web/` React + ECharts 四类图与下钻；可改可测 |
-| `env/` | 仅空 `__init__.py`，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
+| `ci/plugin_template/` `ci/recovery_gate.py` `api/report.py` | M4 已实现：插件脚手架、PR 恢复率门禁、报告导出；CI workflow 在 `.github/workflows/pr-smoke.yml` |
+| `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
 
 M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=rtn/gptq`、`group_size=64/128`）+ `eval/harness.py`；产出在 `runs/m2-methods/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。三方法（FP16 / RTN / GPTQ）在统一协议（`max_memory={0:5GiB,cpu:8GiB}`）下评测，量化经 `os.execv` 新进程隔离。M3 面板只读 `api/contract.py` 的 JSON 契约：L4 Run Record 原样输出，恢复率 / bitwidth 是视图派生字段（不写回 schema），前端不读 SQLite 原始表。
 
-进程隔离的隐藏入口是 `python3 -m eval.worker`（`eval/worker.py`）：`PerplexityEvaluator(isolated=True)` 通过 `subprocess.run` 调用它，stdout 输出 `@@METRICS@@` JSON 行；该 worker 不接收 dataset / config / revision / split，并硬编码 `format="compressed-tensors"`、`size_bytes=0`。M1 量化后的隔离由 `os.execv` 重启进程完成，与前者不是同一机制。
+M4 实现边界：`backends/llmcompressor.py` 的 `algorithm=awq` 在 llmcompressor 0.15 拆成 `transform.AWQModifier` + `QuantizationModifier(scheme="W4A16_ASYM")`（该版本没有单一可量化的 AWQModifier；Qwen2ForCausalLM 的 mappings 由注册表解析）；adapter 名 `llmcompressor-w4a16-awq` 与 RTN/GPTQ 的 config_hash 区分。协议与 M2 一致，scheme 有对称 / 非对称差异，对比时须写明。报告导出只读 `RunStore`，recipe 正文不写回产物，只导 `recipe_hash` / `config_hash` 与校准集文件路径（存在才读内容）。
+
+进程隔离的隐藏入口是 `python3 -m eval.worker`（`eval/worker.py`；harness 实际用 `sys.executable -m eval.worker`）：`PerplexityEvaluator(isolated=True)` 通过 `subprocess.run` 调用它，stdout 输出 `@@METRICS@@` JSON 行；该 worker 支持 `--artifact-uri` / `--seq-len` / `--max-windows` / `--max-new-tokens` / `--device` / `--max-memory`，不接收 dataset / config / revision / split，并硬编码 `format="compressed-tensors"`、`size_bytes=0`（另有 `visibility="whitebox"`、`produced_by="isolated-evaluator"`）。M1 量化后的隔离由 `os.execv` 重启进程完成，与前者不是同一机制。
+
+**注意**：`设计方案.md` §7 的 `EnvironmentProbe` / `VramBudget` 与多个 `*Runner` 类仍是规划——`env/` 只有一行 docstring，`runners/` 只有单一 `Pipeline`，不要按设计文档的类名去找符号。
 
 ### 1.3 代码级不变量（改 schema / hash / store / 产物前必读）
 
@@ -147,7 +157,7 @@ M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=
 
 | 位置 | 内容 | 维护 |
 |---|---|---|
-| 根目录 | `CODEBUDDY.md`（本文件）· `README.md` · `CONTRIBUTING.md` · `CHANGELOG.md` | Code Agent |
+| 根目录 | `CODEBUDDY.md`（本文件）· `README.md` · `CONTRIBUTING.md` · `CHANGELOG.md` · `LICENSE` | Code Agent |
 | `docs/` 必读 | `状态.md`（开工第一必读）· `设计方案.md` · `执行手册.md` · `文档维护日志.md` · `决策台账.md` · `任务卡/` | Code Agent |
 | `docs/` 参考 | `参考/原始需求.md` · `参考/协作规程.md` · `参考/输出规范.md` · `参考/经验库/全量.md` · `参考/经验库/执行版.md`（后两份按章节查，禁止全读） | Code Agent |
 | `docs/` 占位 | `记录/数据源手册.md` · `记录/开发日志.md` · `记录/成本预算.md` · `记录/经验固化.md` · `记录/功能总览.md` | Code Agent |
@@ -159,7 +169,7 @@ M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.4.0`（M3，2026-11-25）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
-| 测试状态 | 64 个 unittest（stdlib 4 skip = 1 GPU + 3 HTTP；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；覆盖率未采集 ⚠️ |
-| Agent 验收报告原文 | M0 / M1 / M2 / M3 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1 / M2 / M3 已归档；M0 未归档 ⚠️） |
-| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575；详见 `docs/记录/数据源手册.md` §8。M3：面板 API 真实读 M2 库，图表恢复率与矩阵一致；逐层敏感度无真值，mock 标 ⚠️ |
+| 代码 tag | `v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
+| 测试状态 | 87 个 unittest（stdlib 4 skip = 1 GPU + 3 HTTP；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；覆盖率未采集 ⚠️ |
+| Agent 验收报告原文 | M0 / M1 / M2 / M3 / M4 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1 / M2 / M3 / M4 已归档；M0 未归档 ⚠️） |
+| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度无真值、mock 标 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219 / 权重 1.93 GiB / 量化 2091.7 s，未改善 GPTQ；详见 `docs/记录/数据源手册.md` §9 |

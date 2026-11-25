@@ -2,8 +2,8 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.4.0（M3 面板首版）· **对应 tag**：`v0.4.0`
-> **状态**：M0 骨架 + M1 单方案（RTN）+ M2 多方案矩阵（FP16 / RTN / GPTQ）+ M3 面板首版（四类图 + 下钻）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.5.0（M4 扩展与 CI）· **对应 tag**：`v0.5.0`
+> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）；质量结论仅限本机实测，见下文。
 
 ## 5 分钟上手
 
@@ -32,6 +32,10 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | M1 全链路（首次） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only` |
 | M1 复用基线 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
 | M2 三方法矩阵 | 依次执行：`--method baseline` → `rtn` → `gptq` → `compare`（`ci/m2_methods.py`，`--group-size 64/128` 可选） |
+| M4 AWQ 实测 | 同 workdir 依次 `--method baseline` → `awq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（约 35 min） |
+| 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke` |
+| 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（可选 `--min-recovery <float>`） |
+| 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（`--format json` 可选） |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |
 | 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | 前端组件测试 | `cd web && npm test`（Node ≥ 18） |
@@ -125,9 +129,29 @@ python3 -m http.server 8080
 - 契约说明：`recovery` 由 `eval/recovery.py` 从真实 PPL 派生，`bits` 从 `adapter_name` 派生；两者都不是 Run Record 存储字段，`api/` 不写回 schema。
 - 实测：API 读 M2 库 `/runs` 200（11 条）、`/charts` 200（4 点），恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`；真实数据渲染 SVG 通过；`cd web && npm test` 6/6。
 
+## M4 扩展与 CI（本机实测）
+
+第三个白盒方法 AWQ W4A16 在 M2 同协议（`max_memory={0:5GiB,cpu:8GiB}`、wikitext2 64×512）下实测；llmcompressor 0.15 的 AWQ 是 `transform.AWQModifier` + `QuantizationModifier(scheme="W4A16_ASYM")` 两步配方，与 RTN / GPTQ 的 symmetric W4A16 有 scheme 差异。
+
+```bash
+.venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m4-awq
+.venv/bin/python -m ci.m2_methods --method awq      --workdir runs/m4-awq
+.venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m4-awq
+python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke
+python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
+python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
+```
+
+| 方法 | PPL | 恢复率 | 权重体积 | 量化耗时 |
+|---|---|---|---|---|
+| FP16 基线 | 11.1320 | 1.0 | 5.76 GiB | — |
+| W4A16 AWQ（g128，ASYM） | 12.0755 | **0.9219** | 1.93 GiB | 2091.7 s |
+
+结论：**AWQ 高于 RTN 0.725，但未改善 M2 的 GPTQ 0.943（g128）/ 0.958（g64）**；本机 8 GiB 量化用时约 35 min。报告导出含方法 × 指标矩阵与 Run 血缘（recipe / config hash、环境 digest、校准集、seed、指标、产物路径），前端仍不直接读 SQLite 原始表。PR workflow 在 `.github/workflows/pr-smoke.yml`，恢复率门禁默认验数据完整性，`--min-recovery` 可加阈值。
+
 ## 未覆盖
 
-vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、报告导出、AWQ 方法（M4）、GGUF 量化生产；逐层敏感度真值未采集（M3 用 mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
+vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 量化生产、英文 README、社区结果 schema；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
 
 ## 文档与许可
 
