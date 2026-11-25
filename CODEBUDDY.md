@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.7 · **对应 tag**：`v0.5.0` · **生成日期**：2026-11-25（M4 扩展与 CI 收尾）
+> **当前版本**：v1.8 · **对应 tag**：`v0.5.0` · **生成日期**：2026-11-25（v1.8：补 PR CI 范围、依赖锁全量、M2 可调参数；无代码变更）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -38,9 +38,10 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | 跑单个测试 | `python3 -m unittest tests.test_pipeline.PipelineTest.test_rerun_is_idempotent_for_the_artifact -v` |
 | 跑单模块全部用例 | `python3 -m unittest tests.test_hashing -v`（`tests.test_<模块>` 形式，某模块回归时用） |
 | GPU 测试（显式开关） | `CRUCIBLE_GPU_TESTS=1 .venv/bin/python -m unittest tests.test_m1_gpu -v` |
+| PR CI 跑什么 | `.github/workflows/pr-smoke.yml`（PR → `main`，ubuntu-latest + Python 3.11）只跑三步：stdlib 单测、CPU 四阶段冒烟、恢复率门禁（仅数据完整性，无阈值）；不装 `.venv` 依赖，不跑 GPU 测试与前端 |
 | M1 全链路 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only`（另有 `--skip-baseline` 跳过基线、`--resume-state` 续跑） |
 | M1 复用 FP16 基线（不重跑基线） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
-| M2 三方法矩阵 | `ci/m2_methods.py`：`--method baseline` → `rtn` → `gptq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method gptq --group-size 64 --workdir runs/m2-methods`（`--group-size 64/128` 可选；`--resume-state` 续跑；workdir 默认 `runs/m2-methods`） |
+| M2 三方法矩阵 | `ci/m2_methods.py`：`--method baseline` → `rtn` → `gptq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method gptq --group-size 64 --workdir runs/m2-methods`（`--group-size 64/128` 可选；`--resume-state` 续跑；workdir 默认 `runs/m2-methods`；另有 `--model-id` / `--revision` / `--seed` / `--samples` / `--seq-len` / `--ppl-windows` 可调） |
 | M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
@@ -52,7 +53,7 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | 前端组件测试 | `cd web && npm test`（6 项；React SSR + 分组 / 下钻通路 / visualMap 回归） |
 | 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html`（跨域时页面用 `window.CRUCIBLE_API` 指向 API） |
 
-`-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`，cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。
+`-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。
 
 ## 1. 这个仓库是什么
 
