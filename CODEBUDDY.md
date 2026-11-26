@@ -13,7 +13,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 生产、英文 README、社区结果 schema（M5 及以后）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、多数据集 / 多 seed 离散度、GGUF 产物自实现量化（明确不做，仅黑盒接入）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -165,7 +165,7 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 
 | 位置 | 内容 | 维护 |
 |---|---|---|
-| 根目录 | `CODEBUDDY.md`（本文件）· `README.md` · `CONTRIBUTING.md` · `CHANGELOG.md` · `LICENSE` | Code Agent |
+| 根目录 | `CODEBUDDY.md`（本文件）· `README.md` · `README.en.md`（英文，不产生新结论）· `CONTRIBUTING.md` · `CHANGELOG.md` · `LICENSE` | Code Agent |
 | `docs/` 必读 | `状态.md`（开工第一必读）· `设计方案.md` · `执行手册.md` · `文档维护日志.md` · `决策台账.md` · `任务卡/` | Code Agent |
 | `docs/` 参考 | `参考/原始需求.md` · `参考/协作规程.md` · `参考/输出规范.md` · `参考/经验库/全量.md` · `参考/经验库/执行版.md`（后两份按章节查，禁止全读） | Code Agent |
 | `docs/` 占位 | `记录/数据源手册.md` · `记录/开发日志.md` · `记录/成本预算.md` · `记录/经验固化.md` · `记录/功能总览.md` | Code Agent |
