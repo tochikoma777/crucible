@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.6 · **对应 tag**：`v0.5.0` · **更新日期**：2026-11-25
+> **当前版本**：v0.7 · **对应 tag**：`v0.6.0` · **更新日期**：2026-11-26
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -16,7 +16,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M4 实测 87 个，默认 skip 4 = 1 GPU + 3 HTTP）
+# 全部测试（M5 实测 137 个，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
@@ -46,6 +46,13 @@ cd web && npm install && npm test
 python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke
 python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
 python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
+
+# M5：GGUF 黑盒产物接入（需自备 llama.cpp 与 GGUF；不生产 GGUF）
+.venv/bin/python -m ci.m5_gguf --gguf <x.gguf> --model-id <GGUF repo> --revision <commit> \
+  --tokenizer-path <FP16 snapshot> --tokenizer-model-id <FP16 id> --tokenizer-revision <commit> \
+  --lib-dir <llama.cpp 目录> --workdir runs/m5-gguf --device cpu
+# 社区结果校验（stdlib，不写 RunStore）
+python3 -m ci.community_results tests/fixtures/community_result.json
 ```
 
 默认 `python3` 只跑 stdlib 单测；涉及 torch / transformers 的路径必须用 `.venv/bin/python`。
@@ -64,7 +71,8 @@ python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
 - 不使用 `git add -A`，按路径显式加入；
 - 禁止 `git clean -fd`；删除文件前先列清单并取得确认；
 - tag 只由代码里程碑触发，纯文档刷新不打新 tag；
-- 代码、配置项、CLI 输出、Run Record 字段名用英文；说明文档用中文。
+- 代码、配置项、CLI 输出、Run Record 字段名用英文；说明文档用中文，`README.md` 为权威，英文 `README.en.md` 不产生新结论；
+- GGUF 只做黑盒产物接入（🔒 2026-11-25 裁决），不自实现 GGUF 量化生产；CPU 与 GPU 的 backend 分列。
 
 ## 贡献一个方法
 

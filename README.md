@@ -2,8 +2,9 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.5.0（M4 扩展与 CI）· **对应 tag**：`v0.5.0`
-> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.6.0（M5 正式评测与社区接入）· **对应 tag**：`v0.6.0`
+> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）；质量结论仅限本机实测，见下文。
+> **English**：[README.en.md](README.en.md)（英文版不产生新结论，本文为权威）。
 
 ## 5 分钟上手
 
@@ -53,11 +54,11 @@ M1 依赖与版本见 `requirements-m1.txt`；模型与数据源、实测数字�
 | `methods/` | `MethodAdapter` 契约、`RunContext` / `MethodMeta` / `ArtifactRef` |
 | `backends/` | llmcompressor W4A16（RTN / GPTQ）与 prebuilt 黑盒适配 |
 | `runners/` | quantize → validate → evaluate → compare 编排；支持目录产物与基线恢复率 |
-| `eval/` | PPL（wikitext2）+ 生成效率探针；进程隔离评估 |
+| `eval/` | PPL（wikitext2）+ 生成效率探针；进程隔离评估；llama.cpp 引擎（ctypes） |
 | `registry/` | 模型、校准集、产物缓存（M1 已有 CalibrationManifest） |
 | `env/` | 硬件探测与 VRAM 预算（M1 起接入） |
 | `api/` `web/` | FastAPI 输出 Run Record JSON 与图表视图；React + ECharts 四类图与下钻（M3 已实现） |
-| `ci/` | 冒烟回归；tiny 随机模型冒烟、M1 单方法、M2 多方法矩阵 |
+| `ci/` | 冒烟回归；tiny 随机模型冒烟、M1 单方法、M2 多方法矩阵、M5 GGUF 接入与社区结果校验 |
 | `tests/` | stdlib unittest 测试 |
 | `docs/` | 设计、执行、决策、状态与任务卡 |
 
@@ -149,9 +150,59 @@ python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
 
 结论：**AWQ 高于 RTN 0.725，但未改善 M2 的 GPTQ 0.943（g128）/ 0.958（g64）**；本机 8 GiB 量化用时约 35 min。报告导出含方法 × 指标矩阵与 Run 血缘（recipe / config hash、环境 digest、校准集、seed、指标、产物路径），前端仍不直接读 SQLite 原始表。PR workflow 在 `.github/workflows/pr-smoke.yml`，恢复率门禁默认验数据完整性，`--min-recovery` 可加阈值。
 
+
+## M5 正式评测与社区接入（本机实测）
+
+### 7B 正式评测档
+
+Qwen2.5-7B-Instruct，锁 commit `a09a35458c702b33eeacc393d103063234e8bc28`；沿用统一协议（wikitext2 test 64×512、HF tokenizer、进程隔离），本机 8 GiB 卡配 `max_memory={0:7GiB,cpu:9GiB}` 分块 offload。这与 3B 的 `{0:5GiB,cpu:8GiB}` 不同，只在本模型内比较，不混算。
+
+```bash
+.venv/bin/python -m ci.m2_methods --method baseline --workdir runs/m5-7b \
+  --model-id Qwen/Qwen2.5-7B-Instruct --revision a09a35458c702b33eeacc393d103063234e8bc28 \
+  --gpu-memory 7GiB --cpu-memory 9GiB --recipe-prefix qwen2.5-7b
+```
+
+| 方法 | PPL（64×512 = 32768 token） | 权重 | 峰值显存 | 加载 | PPL 用时 | 生成 |
+|---|---|---|---|---|---|---|
+| FP16 基线 | **9.4774** | 14.20 GiB | 6.99 GiB | 85.3 s | 11780 s（3.27 h） | 0.012 tok/s，TTFT 133 s |
+
+⚠️ 8 GiB 卡上 7B FP16 必须 CPU offload，单次评测 3.3 小时，生成探针几乎不可用（tpot 77 s/token）；这些是实测值，不代表可用配置。7B 的 PPL 与 3B 不同模型，不互相算恢复率。基线的 quantize 阶段为 `prebuilt-fp16`（无需量化）。失败 / 中断的 Run 全部保留。
+
+白盒对照 RTN（g128）在同协议下**量化成功**（504.8 s，产物 5.56 GB），但评测两次都因 `compressed-tensors` 在 8 GiB 卡上全量反量化触发 CUDA OOM（普通进程与隔离 worker 各一次）。因此 **7B 没有可用的白盒 PPL / 恢复率，标 ⚠️**：缺的是评测结果，不是量化产物；失败 Run 保留在 `runs/m5-7b/crucible.db`。
+
+### GGUF 产物黑盒接入（3B）
+
+用户提供的 `qwen2.5-3b-instruct-q4_k_m.gguf`（Qwen/Qwen2.5-3B-Instruct-GGUF，锁 commit `7dabda4d13d513e3e842b20f0d435c732f172cbe`，sha256 `626b4a6678b8…`），分词器用 FP16 模型快照 `aa8e7253…`；llama.cpp build `b12359-b1b770d90`。🔒 边界：只做黑盒产物接入，不自实现 GGUF 量化生产；PPL 走引擎动态库（ctypes），加载校验与生成探针走 OpenAI 兼容接口。
+
+```bash
+.venv/bin/python -m ci.m5_gguf --gguf runs/m5-gguf/gguf/qwen2.5-3b-instruct-q4_k_m.gguf \
+  --model-id Qwen/Qwen2.5-3B-Instruct-GGUF --revision 7dabda4d13d513e3e842b20f0d435c732f172cbe \
+  --tokenizer-path <FP16 snapshot> --tokenizer-model-id Qwen/Qwen2.5-3B-Instruct \
+  --tokenizer-revision aa8e72537993ba99e69dfaafa59ed015b17504d1 \
+  --lib-dir runs/tools/llama-b12359/llama-b12359 \
+  --baseline-db runs/m2-methods/crucible.db --baseline-run-id af278a399f003a9d90cfef24 \
+  --base-model-id Qwen/Qwen2.5-3B-Instruct --device cpu|gpu --workdir runs/m5-gguf/<device>-3b
+```
+
+| 运行 | backend | PPL | 恢复率（对 FP16 11.1320） | 权重 | 加载 | PPL 用时 | 峰值 RSS | 生成 |
+|---|---|---|---|---|---|---|---|---|
+| CPU（4 线程） | `gguf_llamacpp_cpu` | 11.7177 | **0.9500** | 1.96 GiB | 2.58 s | 298.1 s | 4.84 GiB | 5.08 tok/s，TTFT 1.96 s |
+| GPU（全层 offload） | `gguf_llamacpp` | 11.6537 | **0.9552** | 1.96 GiB | 0.70 s | 23.16 s | 2.85 GiB | 76.63 tok/s，TTFT 0.039 s |
+
+GGUF Q4_K_M 走 llama.cpp 原生 kernel，权重与峰值内存的含义不同于 M2 HF 反量化足迹；CPU 与 GPU 效率分列，不进同一张 Pareto 图。PPL 与 FP16 基线用同一份 HF tokenizer 与同一窗口切法，恢复率可比。CTypes ABI 按 x86-64 build `b12359-b1b770d90` 钉死，换 llama.cpp 版本须重验。
+
+### 社区结果对照层
+
+`crucible-community-result/1` 是外部结果的交换格式：方法 / 锁 commit 的模型 / 协议（数据集、配置、锁 commit 的 revision、split、窗口）/ 指标 / 产物摘要，未知字段拒绝，恢复率由 `baseline_ppl` 与 PPL 派生、不接受提交值。校验器是纯 stdlib，**不写回 L4 Run Record，也不进 RunStore**。
+
+```bash
+python3 -m ci.community_results tests/fixtures/community_result.json
+```
+
 ## 未覆盖
 
-vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 量化生产、英文 README、社区结果 schema；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
+vLLM 专用 kernel、多数据集 / 多 seed 离散度、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
 
 ## 文档与许可
 

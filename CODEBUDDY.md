@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.8 · **对应 tag**：`v0.5.0` · **生成日期**：2026-11-25（v1.8：补 PR CI 范围、依赖锁全量、M2 可调参数；无代码变更）
+> **当前版本**：v1.9 · **对应 tag**：`v0.6.0` · **生成日期**：2026-11-26（v1.9：补 M5 GGUF 黑盒接入、7B 正式评测与社区结果 schema 的命令 / 边界 / 实测口径）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -13,7 +13,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 生产、英文 README、社区结果 schema（M5 及以后）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、7B 正式评测、多数据集 / 多 seed 离散度、GGUF 生产、英文 README、社区结果 schema（M5 及以后）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -42,6 +42,8 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | M1 全链路 | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --quantize-only`（另有 `--skip-baseline` 跳过基线、`--resume-state` 续跑） |
 | M1 复用 FP16 基线（不重跑基线） | `.venv/bin/python -m ci.m1_qwen_w4a16 --workdir runs/m1-qwen3b --baseline-run-id <id> --quantize-only` |
 | M2 三方法矩阵 | `ci/m2_methods.py`：`--method baseline` → `rtn` → `gptq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method gptq --group-size 64 --workdir runs/m2-methods`（`--group-size 64/128` 可选；`--resume-state` 续跑；workdir 默认 `runs/m2-methods`；另有 `--model-id` / `--revision` / `--seed` / `--samples` / `--seq-len` / `--ppl-windows` 可调） |
+| M5 GGUF 黑盒评测 | `.venv/bin/python -m ci.m5_gguf --gguf <x.gguf> --model-id <GGUF repo> --revision <commit> --tokenizer-path <FP16 snapshot> --tokenizer-model-id <id> --tokenizer-revision <commit> --lib-dir <llama.cpp 目录> --baseline-db runs/m2-methods/crucible.db --baseline-run-id <id> --base-model-id <FP16 id> --workdir runs/m5-gguf`（validate → evaluate → compare；`--device cpu|gpu`，默认 cpu；可选 `--server-bin` / `--threads` / `--seq-len` / `--max-windows` / `--max-new-tokens`；产出 `gguf_result.json`） |
+| 社区结果校验 | `python3 -m ci.community_results <result.json>`（schema `crucible-community-result/1`；stdlib；`-` 读 stdin） |
 | M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
@@ -62,7 +64,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 ### 1.1 架构骨架（需读多个文件才能拼出的部分）
 
 - **分层 → 目录**：L0 `env/` · L1 `registry/` · L2 `methods/` + `backends/` · L3 `runners/` · L4 `core/` · L5 `api/` + `web/` · L6 `ci/`。各层职责与「不负责」边界见 `设计方案.md` §2、§7。
-- **唯一数据流**：`quantize → validate → evaluate → compare`。黑盒跳过 quantize，validate / evaluate / compare 不跳；阶段失败仍必须写 Run Record（`status=failed` / `interrupted`），不删。当前唯一实现的黑盒是 `prebuilt`（`backends/prebuilt.py::PrebuiltAdapter`）；`gguf_llamacpp` 仅为规划，代码中尚无对应模块。
+- **唯一数据流**：`quantize → validate → evaluate → compare`。黑盒跳过 quantize，validate / evaluate / compare 不跳；阶段失败仍必须写 Run Record（`status=failed` / `interrupted`），不删。已实现的黑盒有两个：`prebuilt`（`backends/prebuilt.py::PrebuiltAdapter`，FP16 基线）与 `gguf_llamacpp`（`backends/gguf_llamacpp.py::GgufLlamaCppAdapter`，用户提供 GGUF 产物，M5）。
 - **三个跨层契约**（英文名从第一行代码起固定）：`MethodAdapter`（白盒/黑盒收敛到同一个 `produce` 出口，幂等靠内容寻址）、`Recipe`（声明式，代码里是普通 `dict`；只有 `recipe_hash` / `config_hash` 进入 `Provenance`，recipe 正文不写回产物）、`RunRecord`（JSON schema 是前端唯一数据源，指标 `quality` / `efficiency` / `diagnostic` 分列不合并）。
 - **贯穿全系统的验收口径**：任何对比结论都要能从图上的点下钻到那次 Run 的完整血缘（recipe → 环境 → 校准集 → seed → 指标 → 产物路径）；CPU 与 GPU 效率口径分列，不进同一张 Pareto 图。
 
@@ -73,12 +75,17 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `core/` `methods/` `runners/` `eval/` `backends/` `registry/` `ci/` `tests/` | M0–M2 已实现，可改可测 |
 | `api/` `web/` | M3 已实现：`api/` FastAPI 输出 Run Record JSON 与图表视图；`web/` React + ECharts 四类图与下钻；可改可测 |
 | `ci/plugin_template/` `ci/recovery_gate.py` `api/report.py` | M4 已实现：插件脚手架、PR 恢复率门禁、报告导出；CI workflow 在 `.github/workflows/pr-smoke.yml` |
+| `backends/gguf_llamacpp.py` `eval/llamacpp_engine.py` `eval/gguf_worker.py` `eval/gguf_eval.py` `ci/m5_gguf.py` `ci/community_results.py` | M5 已实现：GGUF 黑盒接入（llama.cpp）与社区结果 schema；社区结果是外部对照层，不写回 RunStore |
 | `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
 
 M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=rtn/gptq`、`group_size=64/128`）+ `eval/harness.py`；产出在 `runs/m2-methods/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。三方法（FP16 / RTN / GPTQ）在统一协议（`max_memory={0:5GiB,cpu:8GiB}`）下评测，量化经 `os.execv` 新进程隔离。M3 面板只读 `api/contract.py` 的 JSON 契约：L4 Run Record 原样输出，恢复率 / bitwidth 是视图派生字段（不写回 schema），前端不读 SQLite 原始表。
 
 M4 实现边界：`backends/llmcompressor.py` 的 `algorithm=awq` 在 llmcompressor 0.15 拆成 `transform.AWQModifier` + `QuantizationModifier(scheme="W4A16_ASYM")`（该版本没有单一可量化的 AWQModifier；Qwen2ForCausalLM 的 mappings 由注册表解析）；adapter 名 `llmcompressor-w4a16-awq` 与 RTN/GPTQ 的 config_hash 区分。协议与 M2 一致，scheme 有对称 / 非对称差异，对比时须写明。报告导出只读 `RunStore`，recipe 正文不写回产物，只导 `recipe_hash` / `config_hash` 与校准集文件路径（存在才读内容）。
+
+M5 实现边界：GGUF 只做黑盒产物接入，不自实现量化生产（🔒 2026-11-25 负责人裁决）。`validate` 读 GGUF 容器头并真启一次 `llama-server`（OpenAI 兼容接口，加载校验）；`evaluate` 的 PPL 由 `eval/llamacpp_engine.py` 经 ctypes 直调 llama.cpp 动态库（OpenAI 兼容接口拿不到逐 token prompt logprob，同日裁决），分词与窗口和 `eval/harness.py` 同源，跑在 `eval.gguf_worker` 子进程；生成效率探针走 `/v1/completions`（SSE，客户端计时）。`--device cpu` 的 backend id 是 `gguf_llamacpp_cpu`，与 GPU 的 `gguf_llamacpp` 分列。
+
+GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Params` 512 字节不透明缓冲，`n_gpu_layers` 偏移 16；`struct llama_batch` 56 字节），llama.cpp 换版本须重验（实测 build `b12359-b1b770d90`）；② `transformers` / `torch` 必须先于 llama.cpp 动态库导入（系统 `/usr/local/cuda` 的旧 cudart 会抢先加载并弄坏 torch），子进程用 `library_path_env` 把自带 cudart 排到 `LD_LIBRARY_PATH` 最前；③ `Pipeline` 的后端 validator 只在 `format_supported` / `readable` / `sha256_match` 全真时才调用，摘要不符的字节不交给后端加载。
 
 进程隔离的隐藏入口是 `python3 -m eval.worker`（`eval/worker.py`；harness 实际用 `sys.executable -m eval.worker`）：`PerplexityEvaluator(isolated=True)` 通过 `subprocess.run` 调用它，stdout 输出 `@@METRICS@@` JSON 行；该 worker 支持 `--artifact-uri` / `--seq-len` / `--max-windows` / `--max-new-tokens` / `--device` / `--max-memory`，不接收 dataset / config / revision / split，并硬编码 `format="compressed-tensors"`、`size_bytes=0`（另有 `visibility="whitebox"`、`produced_by="isolated-evaluator"`）。M1 量化后的隔离由 `os.execv` 重启进程完成，与前者不是同一机制。
 
@@ -170,7 +177,7 @@ M4 实现边界：`backends/llmcompressor.py` 的 `algorithm=awq` 在 llmcompres
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
-| 测试状态 | 87 个 unittest（stdlib 4 skip = 1 GPU + 3 HTTP；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；覆盖率未采集 ⚠️ |
+| 代码 tag | `v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
+| 测试状态 | 139 个 unittest（系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；覆盖率未采集 ⚠️ |
 | Agent 验收报告原文 | M0 / M1 / M2 / M3 / M4 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1 / M2 / M3 / M4 已归档；M0 未归档 ⚠️） |
-| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度无真值、mock 标 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219 / 权重 1.93 GiB / 量化 2091.7 s，未改善 GPTQ；详见 `docs/记录/数据源手册.md` §9 |
+| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度无真值、mock 标 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219（未改善 GPTQ）。M5：7B FP16 PPL 9.4774（8 GiB offload，3.3 h，⚠️ 非可用配置）；7B RTN ⚠️ 量化成功但评测 OOM 无 PPL；3B GGUF Q4_K_M PPL 11.7177（CPU，恢复率 0.9500）/ 11.6537（GPU，恢复率 0.9552）；社区结果只做外部对照；详见 `docs/记录/数据源手册.md` §9 / §10 |

@@ -1,7 +1,35 @@
 # CHANGELOG
 
-> **当前版本**：v0.6 · **对应 tag**：`v0.5.0` · **更新日期**：2026-11-25
+> **当前版本**：v0.7 · **对应 tag**：`v0.6.0` · **更新日期**：2026-11-26
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
+
+
+## v0.6.0 — 2026-11-26
+
+M5 正式评测与社区接入。第六个代码里程碑。
+
+**新增**
+
+- `backends/gguf_llamacpp.py`：GGUF 黑盒 `MethodAdapter`，容器头解析、adapter（`gguf_llamacpp` / `gguf_llamacpp_cpu`）、`llama-server` 客户端与后端 validator；GGUF 产物原地引用，不复制、不生产。
+- `eval/llamacpp_engine.py` / `eval/gguf_worker.py` / `eval/gguf_eval.py`：x86-64 ABI 钉死的 ctypes 引擎读 logits 算 teacher-forced PPL，独立 worker；生成探针走 `/v1/completions`，客户端计时；记录 build / offload 层数 / 导入顺序等诊断。
+- `ci/m5_gguf.py`：validate → evaluate → compare 全流程 CLI，导入 FP16 evaluate Run Record 作基线，协议字段不一致即拒绝；产出 `gguf_result.json`。
+- `ci/community_results.py`（`crucible-community-result/1`）：社区结果最小字段校验、协议对照、派生恢复率；纯 stdlib，不写 L4 / RunStore。
+- `ci/m2_methods.py` / `backends/llmcompressor.py`：非默认显存预算写入 recipe 并用 `device_map="auto"` 加载（7B 在 8 GiB 上 offload）；非默认预算的续跑评测走隔离 worker；默认 3B recipe 哈希不变。
+- `README.en.md`：英文 README（安装 / 5 分钟上手 / 贡献方法 / 实测与边界）；中文 `README.md` 权威，不新增结论。
+- 测试：139 个 unittest（新增 GGUF 31 + 社区 schema 19 + 预算 2），前端仍 6/6。
+
+**实测**
+
+- 7B FP16 基线（Qwen2.5-7B-Instruct `a09a3545…`，wikitext2 64×512，`max_memory={0:7GiB,cpu:9GiB}`）：PPL **9.4774**、权重 14.20 GiB、峰值显存 6.99 GiB、PPL 用时 11780 s、TTFT 133 s / 0.012 tok/s；证据在 `runs/m5-7b/crucible.db`。⚠️ 8 GiB 卡必须 offload，单次评测 3.3 h，不写成可用配置。
+- 3B GGUF Q4_K_M（Qwen2.5-3B-Instruct-GGUF `7dabda4d…`，llama.cpp `b12359-b1b770d90`）：CPU PPL **11.7177** / 恢复率 **0.9500**，GPU PPL **11.6537** / 恢复率 **0.9552**（对 FP16 11.1320）；证据在 `runs/m5-gguf/{cpu-3b,gpu-3b}/`。
+- 社区结果校验 CLI 与 fixture（取自真实 M2 GPTQ g128 评测）通过；PR 三步与前端 6/6 本地实跑通过。
+
+**边界**
+
+- GGUF 只做用户产物黑盒接入，不自实现量化生产（🔒 2026-11-25 负责人裁决）；PPL 直调引擎（OpenAI 兼容接口拿不到 prompt logprob，🔒 同日裁决），加载 / 生成走兼容接口；x86-64 ctypes ABI 钉版，换 llama.cpp 须重验。
+- 7B 与 3B 不同模型，不混算恢复率；CPU / GPU 效率分列；GGUF 原生 kernel 的权重 / RSS 不同于 HF 反量化足迹。
+- ⚠️ 7B 白盒 RTN：量化成功（504.831 s，5.56 GB 产物），但普通 / 隔离评测进程都在 `compressed_tensors` 全量反量化时 CUDA OOM，8 GiB 卡拿不到 PPL；失败 Run 保留在 `runs/m5-7b/crucible.db`，不外推恢复率。
+- 多数据集 / 多 seed 离散度、vLLM kernel、逐层敏感度真值仍未获得；覆盖率未采集 ⚠️。
 
 ## v0.5.0 — 2026-11-25
 
