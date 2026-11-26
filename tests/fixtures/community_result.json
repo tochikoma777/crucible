@@ -1,0 +1,36 @@
+{
+  "schema": "crucible-community-result/1",
+  "method": {
+    "name": "llmcompressor-w4a16-gptq",
+    "visibility": "whitebox",
+    "backend": "llmcompressor"
+  },
+  "model": {
+    "id": "Qwen/Qwen2.5-3B-Instruct",
+    "revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1"
+  },
+  "protocol": {
+    "dataset": "Salesforce/wikitext",
+    "config": "wikitext-2-raw-v1",
+    "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "split": "test",
+    "seq_len": 512,
+    "windows": 64,
+    "device": "cuda:0"
+  },
+  "metrics": {
+    "ppl": 11.802404955150477,
+    "weight_bytes": 2064969318
+  },
+  "artifact": {
+    "sha256": "a61d533bcb19765e43b6eede6ed8627e3cb501771f24b7b141d736dd29a1fbf9",
+    "format": "compressed-tensors"
+  },
+  "baseline_ppl": 11.131953238457237,
+  "crucible": {
+    "code_commit": "e26481b8ef4e9b0941f181dce429e2b101d4403e",
+    "run_id": "37c544f734b1525aebdc3e2d",
+    "config_hash": "271785c5dacb598e20c9c3e324d8b3856744ef3d7bd872e9f045d04d6b9da480"
+  },
+  "notes": "Committed example: every field is copied from the real M2 GPTQ g128 evaluate run (runs/m2-methods/crucible.db, 2026-11-24)."
+}

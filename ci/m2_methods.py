@@ -40,8 +40,21 @@ from runners.pipeline import Pipeline, build_context
 DEFAULT_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 DEFAULT_REVISION = "aa8e72537993ba99e69dfaafa59ed015b17504d1"
 STATE_FILENAME = "m2_state.json"
-MAX_MEMORY = {0: "5GiB", "cpu": "8GiB"}
+DEFAULT_MAX_MEMORY = {"0": "5GiB", "cpu": "8GiB"}
+DEFAULT_RECIPE_PREFIX = "qwen2.5-3b"
 METHODS = ("baseline", "rtn", "gptq", "awq", "compare")
+
+
+def _max_memory(args: argparse.Namespace) -> dict[int | str, str]:
+    """Per-device budget; a larger model needs a different split than the 3B default."""
+    return {
+        0: getattr(args, "gpu_memory", DEFAULT_MAX_MEMORY["0"]),
+        "cpu": getattr(args, "cpu_memory", DEFAULT_MAX_MEMORY["cpu"]),
+    }
+
+
+def _recipe_prefix(args: argparse.Namespace) -> str:
+    return getattr(args, "recipe_prefix", DEFAULT_RECIPE_PREFIX)
 
 
 def _log(message: str) -> None:
@@ -119,6 +132,23 @@ def _recipe(
     return recipe
 
 
+def _quantize_recipe(
+    name: str, algorithm: str, args: argparse.Namespace, manifest_digest: str
+) -> dict[str, Any]:
+    """Recipe for a quantized method, carrying a non-default memory budget."""
+    recipe = _recipe(name, algorithm, args, manifest_digest)
+    if (
+        args.gpu_memory != DEFAULT_MAX_MEMORY["0"]
+        or args.cpu_memory != DEFAULT_MAX_MEMORY["cpu"]
+    ):
+        # A 7B model does not fit a single 8 GiB GPU; let the backend load it
+        # with accelerate offload. The default 3B recipe stays byte-identical.
+        recipe["device_map"] = {
+            "max_memory": {"0": args.gpu_memory, "cpu": args.cpu_memory}
+        }
+    return recipe
+
+
 def _manifest(args: argparse.Namespace, workdir: Path) -> tuple[CalibrationManifest, Path]:
     manifest = CalibrationManifest(
         dataset="Salesforce/wikitext",
@@ -138,7 +168,7 @@ def _evaluator(args: argparse.Namespace, isolated: bool) -> PerplexityEvaluator:
         max_windows=args.ppl_windows,
         max_new_tokens=args.max_new_tokens,
         device="auto",
-        max_memory=MAX_MEMORY,
+        max_memory=_max_memory(args),
         isolated=isolated,
     )
 
@@ -172,7 +202,7 @@ def _measure_baseline(args: argparse.Namespace, workdir: Path) -> None:
         snapshot_download(args.model_id, revision=args.revision, local_files_only=False)
     )
     manifest, manifest_path = _manifest(args, workdir)
-    recipe = _recipe("qwen2.5-3b-fp16", None, args, manifest.digest)
+    recipe = _recipe(f"{_recipe_prefix(args)}-fp16", None, args, manifest.digest)
     env_extra = _env_extra()
     store = RunStore(workdir / "crucible.db")
 
@@ -202,7 +232,7 @@ def _quantize(args: argparse.Namespace, workdir: Path, algorithm: str) -> None:
     """Quantize with the given algorithm, then re-exec into a fresh process."""
     key = _method_key(algorithm, args.group_size)
     manifest, manifest_path = _manifest(args, workdir)
-    recipe = _recipe(f"qwen2.5-3b-w4a16-{key}", algorithm, args, manifest.digest)
+    recipe = _quantize_recipe(f"{_recipe_prefix(args)}-w4a16-{key}", algorithm, args, manifest.digest)
     env_extra = _env_extra()
     store = RunStore(workdir / "crucible.db")
     adapter = LlmCompressorW4A16(algorithm=algorithm, group_size=args.group_size)
@@ -262,6 +292,12 @@ def _quantize(args: argparse.Namespace, workdir: Path, algorithm: str) -> None:
         str(args.max_new_tokens),
         "--group-size",
         str(args.group_size),
+        "--gpu-memory",
+        _max_memory(args)[0],
+        "--cpu-memory",
+        _max_memory(args)["cpu"],
+        "--recipe-prefix",
+        _recipe_prefix(args),
         "--resume-state",
         str(phase_path),
     ]
@@ -276,7 +312,7 @@ def _resume(args: argparse.Namespace, workdir: Path, phase_path: Path) -> None:
     group_size = phase["group_size"]
     key = _method_key(algorithm, group_size)
     manifest, manifest_path = _manifest(args, workdir)
-    recipe = _recipe(f"qwen2.5-3b-w4a16-{key}", algorithm, args, manifest.digest)
+    recipe = _quantize_recipe(f"{_recipe_prefix(args)}-w4a16-{key}", algorithm, args, manifest.digest)
     env_extra = _env_extra()
     store = RunStore(workdir / "crucible.db")
 
@@ -289,11 +325,14 @@ def _resume(args: argparse.Namespace, workdir: Path, phase_path: Path) -> None:
         visibility="whitebox",
         kind=phase["kind"],
     )
+    # A non-default budget means a 7B artifact on a small GPU: score it in a
+    # fresh worker, as the baseline does, so dequantization gets clean VRAM.
+    isolated = args.gpu_memory != DEFAULT_MAX_MEMORY["0"] or args.cpu_memory != DEFAULT_MAX_MEMORY["cpu"]
     pipeline = Pipeline(
         store,
         LlmCompressorW4A16(algorithm=algorithm, group_size=group_size),
         _context(workdir, recipe, manifest_path, args, "llmcompressor", env_extra),
-        evaluator=_evaluator(args, isolated=False),
+        evaluator=_evaluator(args, isolated=isolated),
     )
     _log(f"evaluating W4A16 ({algorithm.upper()} g{group_size})")
     validated = pipeline.validate(ref, parent_run_id=phase["quantize_run_id"])
@@ -372,7 +411,9 @@ def _compare(args: argparse.Namespace, workdir: Path) -> None:
         "awq_eval_run_id": awq_run_id,
         "gptq_g64_eval_run_id": gptq_g64_run_id,
         "protocol": {
-            "max_memory": {str(k): v for k, v in MAX_MEMORY.items()},
+            "max_memory": {str(k): v for k, v in _max_memory(args).items()},
+            "model_id": getattr(args, "model_id", DEFAULT_MODEL),
+            "revision": getattr(args, "revision", DEFAULT_REVISION),
             "ppl_windows": args.ppl_windows,
             "seq_len": args.seq_len,
         },
@@ -398,6 +439,9 @@ def main() -> None:
     parser.add_argument("--ppl-windows", type=int, default=64)
     parser.add_argument("--max-new-tokens", type=int, default=16)
     parser.add_argument("--group-size", type=int, choices=(64, 128), default=128)
+    parser.add_argument("--gpu-memory", default=DEFAULT_MAX_MEMORY["0"], help="per-GPU budget, e.g. 7GiB")
+    parser.add_argument("--cpu-memory", default=DEFAULT_MAX_MEMORY["cpu"], help="host budget for offload")
+    parser.add_argument("--recipe-prefix", default=DEFAULT_RECIPE_PREFIX, help="recipe name prefix; part of recipe_hash")
     parser.add_argument("--resume-state", default=None, help="internal: continue eval")
     args = parser.parse_args()
 

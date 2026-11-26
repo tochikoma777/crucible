@@ -117,6 +117,25 @@ class LlmCompressorAdapterTest(unittest.TestCase):
         self.assertNotEqual(rtn, gptq)
 
 
+class QuantizeBudgetTest(unittest.TestCase):
+    def test_default_budget_keeps_the_recipe_byte_identical(self) -> None:
+        from ci.m2_methods import DEFAULT_MAX_MEMORY, _quantize_recipe
+
+        args = Namespace(
+            samples=64, seq_len=512, group_size=128,
+            gpu_memory=DEFAULT_MAX_MEMORY["0"],
+            cpu_memory=DEFAULT_MAX_MEMORY["cpu"],
+        )
+        self.assertNotIn("device_map", _quantize_recipe("n", "rtn", args, "digest"))
+
+    def test_non_default_budget_enables_offload_in_quantize_and_resume(self) -> None:
+        from ci.m2_methods import _quantize_recipe
+
+        args = Namespace(samples=64, seq_len=512, group_size=128, gpu_memory="7GiB", cpu_memory="9GiB")
+        recipe = _quantize_recipe("n", "rtn", args, "digest")
+        self.assertEqual(recipe["device_map"], {"max_memory": {"0": "7GiB", "cpu": "9GiB"}})
+
+
 class ThreeWayCompareTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

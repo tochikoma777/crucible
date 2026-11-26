@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from core.errors import CrucibleError, SchemaError
 from core.hashing import (
@@ -56,6 +56,17 @@ class Evaluator(Protocol):
     def evaluate(self, artifact: ArtifactRef, ctx: RunContext) -> Metrics: ...
 
 
+@runtime_checkable
+class ArtifactValidator(Protocol):
+    """Optional backend-specific check, e.g. "can the target runtime load this?".
+
+    Returns named booleans that are merged into the validate record. Raising is
+    recorded as a failed ``backend_loadable`` check, never silently dropped.
+    """
+
+    def __call__(self, artifact: ArtifactRef, ctx: RunContext) -> dict[str, bool]: ...
+
+
 @dataclass
 class StageOutcome:
     record: RunRecord
@@ -82,12 +93,14 @@ class Pipeline:
         *,
         retain_policy: str = "keep",
         evaluator: Evaluator | None = None,
+        validator: ArtifactValidator | None = None,
     ) -> None:
         self.store = store
         self.adapter = adapter
         self.ctx = ctx
         self.retain_policy = retain_policy
         self.evaluator = evaluator
+        self.validator = validator
         self.meta: MethodMeta = adapter.describe(ctx)
         self.meta.validate()
         self._provenance = self._build_provenance()
@@ -237,6 +250,7 @@ class Pipeline:
     ) -> StageOutcome:
         started = utc_now()
         checks: dict[str, bool] = {}
+        backend_error: dict[str, str] | None = None
         try:
             checks["format_supported"] = artifact.format in KNOWN_ARTIFACT_FORMATS
             path = artifact.path
@@ -255,13 +269,31 @@ class Pipeline:
                 checks["size_match"] = (
                     checks["readable"] and path.stat().st_size == artifact.size_bytes
                 )
+            # a digest mismatch means the bytes are not the referenced artifact: never load it
+            if (
+                self.validator is not None
+                and checks["format_supported"]
+                and checks["readable"]
+                and checks["sha256_match"]
+            ):
+                try:
+                    checks.update(self.validator(artifact, self.ctx))
+                except Exception as exc:  # a refused backend is a failed check, not a crash
+                    checks["backend_loadable"] = False
+                    backend_error = {
+                        "type": type(exc).__name__,
+                        "message": str(exc)[:2000],
+                    }
             ok = all(checks.values())
+            diagnostics: dict[str, Any] = {"validate": checks}
+            if backend_error is not None:
+                diagnostics["validate_error"] = backend_error
             record = self._record(
                 stage="validate",
                 started_at=started,
                 status="succeeded" if ok else "failed",
                 parent_run_id=parent_run_id,
-                metrics=Metrics(diagnostic={"validate": checks}),
+                metrics=Metrics(diagnostic=diagnostics),
             )
         except KeyboardInterrupt as exc:
             self._save_failure(

@@ -109,12 +109,27 @@ class LlmCompressorW4A16:
         )
 
         torch.cuda.empty_cache()
+        # A non-default budget (e.g. 7B on an 8 GiB card) enables accelerate
+        # offload; llmcompressor converts such a model to CT offload in oneshot.
+        load_kwargs: dict[str, Any] = {}
+        device_map = ctx.recipe.get("device_map") or {}
+        budget = device_map.get("max_memory")
+        if budget:
+            load_kwargs.update(
+                device_map="auto",
+                max_memory={
+                    (int(key) if key.isdigit() else key): value
+                    for key, value in budget.items()
+                },
+            )
+        else:
+            load_kwargs["device_map"] = "cuda:0"
         model = AutoModelForCausalLM.from_pretrained(
             ctx.model_id,
             revision=ctx.model_revision,
             dtype="auto",
-            device_map="cuda:0",
             low_cpu_mem_usage=True,
+            **load_kwargs,
         )
         tokenizer = AutoTokenizer.from_pretrained(
             ctx.model_id, revision=ctx.model_revision
