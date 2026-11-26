@@ -84,7 +84,75 @@ def lineage_for(store: RunStore, record: RunRecord) -> dict[str, Any]:
     }
 
 
-def build_report(store: RunStore, *, source: str = "") -> dict[str, Any]:
+def build_dispersion(root: str | Path, pattern: str = "*/m2_matrix.json") -> dict[str, Any]:
+    """Derive a dispersion view from per-workdir ``m2_matrix.json`` files.
+
+    This is a read-only view over already-recorded Runs: it never edits the
+    L4 Run Record schema and never writes ``quality.recovery`` back. Rows are
+    grouped by (evaluation dataset, adapter); the same dataset group carries
+    the per-seed PPL / recovery spread, while different datasets are marked
+    as magnitude-only comparisons.
+    """
+    root_path = Path(root)
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for path in sorted(root_path.glob(pattern)):
+        try:
+            matrix = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        protocol = matrix.get("protocol") or {}
+        seed = protocol.get("seed")
+        dataset = protocol.get("eval_dataset_config") or protocol.get("eval_dataset") or "unknown"
+        for row in matrix.get("rows") or []:
+            adapter = row.get("adapter_name")
+            ppl = row.get("ppl")
+            if not adapter or ppl is None:
+                continue
+            groups.setdefault((str(dataset), str(adapter)), []).append(
+                {
+                    "seed": seed,
+                    "run_id": row.get("run_id"),
+                    "matrix": str(path),
+                    "ppl": ppl,
+                    "recovery": row.get("recovery_ppl"),
+                    "quantize_seconds": row.get("quantize_seconds"),
+                }
+            )
+
+    def _spread(values: list[float]) -> dict[str, Any]:
+        return {
+            "n": len(values),
+            "min": min(values),
+            "max": max(values),
+            "range": max(values) - min(values),
+        }
+
+    result_groups: list[dict[str, Any]] = []
+    for (dataset, adapter), items in sorted(groups.items()):
+        ppls = [item["ppl"] for item in items]
+        recovery = [item["recovery"] for item in items if item["recovery"] is not None]
+        seconds = [item["quantize_seconds"] for item in items if item["quantize_seconds"] is not None]
+        if len(items) < 2:
+            continue
+        result_groups.append(
+            {
+                "dataset": dataset,
+                "adapter": adapter,
+                "seeds": sorted({item["seed"] for item in items if item["seed"] is not None}),
+                "runs": items,
+                "ppl": _spread(ppls),
+                "recovery": _spread(recovery) if recovery else None,
+                "quantize_seconds": _spread(seconds) if seconds else None,
+            }
+        )
+    return {
+        "source": str(root_path),
+        "groups": result_groups,
+        "note": "离散度是派生视图，不改 L4 schema、不写回 quality.recovery；跨数据集只作量级参考。",
+    }
+
+
+def build_report(store: RunStore, *, source: str = "", dispersion_root: str | Path | None = None) -> dict[str, Any]:
     records = store.list_runs()
     evaluations = [
         record
@@ -121,7 +189,7 @@ def build_report(store: RunStore, *, source: str = "") -> dict[str, Any]:
                 "peak_vram_bytes": efficiency.get("peak_vram_bytes"),
             }
         )
-    return {
+    result: dict[str, Any] = {
         "source": source,
         "matrix": rows,
         "lineage": [lineage_for(store, record) for record in evaluations],
@@ -135,6 +203,9 @@ def build_report(store: RunStore, *, source: str = "") -> dict[str, Any]:
             if record.execution.status != "succeeded"
         ],
     }
+    if dispersion_root is not None:
+        result["dispersion"] = build_dispersion(dispersion_root)
+    return result
 
 
 def _cell(value: Any) -> str:
@@ -190,7 +261,38 @@ def render_markdown(report: dict[str, Any]) -> str:
             ),
             "",
         ]
-    lines += ["## 保留的非成功 Run", ""]
+    if "dispersion" in report:
+        dispersion = report["dispersion"]
+        lines += [
+            "",
+            "## 多 seed / 第二数据集离散度（派生视图）",
+            "",
+            dispersion["note"],
+            "",
+            "| dataset | adapter | seeds | PPL 范围 / 极差 | recovery 极差 | 量化耗时极差 |",
+            "|---|---|---|---|---|---|",
+        ]
+        for group in dispersion["groups"]:
+            ppl = group["ppl"]
+            recovery = group["recovery"]
+            seconds = group["quantize_seconds"]
+            lines.append(
+                "| {dataset} | {adapter} | {seeds} | {pmin:.4f}–{pmax:.4f} / {prange:.4f} | {recovery} | {seconds} |".format(
+                    dataset=group["dataset"],
+                    adapter=group["adapter"],
+                    seeds=",".join(str(s) for s in group["seeds"]),
+                    pmin=ppl["min"],
+                    pmax=ppl["max"],
+                    prange=ppl["range"],
+                    recovery="—" if recovery is None else f"{recovery['range']:.4f}",
+                    seconds="—" if seconds is None else f"{seconds['range']:.1f}s",
+                )
+            )
+        lines += [
+            "",
+            "同数据集组内不同 seed 可比；跨数据集只作量级参考，各自用本数据集基线算恢复率。",
+        ]
+    lines += ["", "## 保留的非成功 Run", ""]
     if report["retained_runs"]:
         for item in report["retained_runs"]:
             lines.append(
@@ -207,11 +309,12 @@ def main() -> None:
     parser.add_argument("--db", default="runs/m2-methods/crucible.db")
     parser.add_argument("--out", default="report.md")
     parser.add_argument("--format", choices=("md", "json"), default=None)
+    parser.add_argument("--dispersion-root", default=None, help="scan */m2_matrix.json for the derived dispersion view")
     args = parser.parse_args()
 
     fmt = args.format or ("json" if args.out.endswith(".json") else "md")
     store = RunStore(args.db)
-    report = build_report(store, source=args.db)
+    report = build_report(store, source=args.db, dispersion_root=args.dispersion_root)
     store.close()
     text = (
         json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)

@@ -91,7 +91,7 @@ class LlmCompressorW4A16:
             GPTQModifier,
             QuantizationModifier,
         )
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
 
         scheme = ctx.recipe.get("scheme", {})
         bits = scheme.get("bits", 4)
@@ -108,6 +108,17 @@ class LlmCompressorW4A16:
             revision=calibration.get("revision", WIKITEXT_REVISION),
         )
 
+        # Seed drives the calibration sample order explicitly. We shuffle the
+        # dataset ourselves and keep shuffle_calibration_samples=False:
+        # llmcompressor's RandomSampler feeds float indices into embedding on
+        # the installed build (b12359-era), which crashes GPTQ calibration.
+        import random
+
+        rng = random.Random(ctx.seed)
+        order = list(range(len(dataset)))
+        rng.shuffle(order)
+        dataset = dataset.select(order)
+        set_seed(ctx.seed)
         torch.cuda.empty_cache()
         # A non-default budget (e.g. 7B on an 8 GiB card) enables accelerate
         # offload; llmcompressor converts such a model to CT offload in oneshot.

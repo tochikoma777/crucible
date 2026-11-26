@@ -43,6 +43,9 @@ STATE_FILENAME = "m2_state.json"
 DEFAULT_MAX_MEMORY = {"0": "5GiB", "cpu": "8GiB"}
 DEFAULT_RECIPE_PREFIX = "qwen2.5-3b"
 METHODS = ("baseline", "rtn", "gptq", "awq", "compare")
+DEFAULT_EVAL_DATASET = "Salesforce/wikitext"
+DEFAULT_EVAL_CONFIG = "wikitext-2-raw-v1"
+DEFAULT_EVAL_SPLIT = "test"
 
 
 def _max_memory(args: argparse.Namespace) -> dict[int | str, str]:
@@ -164,6 +167,10 @@ def _manifest(args: argparse.Namespace, workdir: Path) -> tuple[CalibrationManif
 
 def _evaluator(args: argparse.Namespace, isolated: bool) -> PerplexityEvaluator:
     return PerplexityEvaluator(
+        dataset=getattr(args, "eval_dataset", DEFAULT_EVAL_DATASET),
+        config=getattr(args, "eval_dataset_config", DEFAULT_EVAL_CONFIG),
+        revision=getattr(args, "eval_dataset_revision", WIKITEXT_REVISION),
+        split=getattr(args, "eval_dataset_split", DEFAULT_EVAL_SPLIT),
         seq_len=args.seq_len,
         max_windows=args.ppl_windows,
         max_new_tokens=args.max_new_tokens,
@@ -282,6 +289,14 @@ def _quantize(args: argparse.Namespace, workdir: Path, algorithm: str) -> None:
         args.revision,
         "--seed",
         str(args.seed),
+        "--eval-dataset",
+        getattr(args, "eval_dataset", DEFAULT_EVAL_DATASET),
+        "--eval-dataset-config",
+        getattr(args, "eval_dataset_config", DEFAULT_EVAL_CONFIG),
+        "--eval-dataset-revision",
+        getattr(args, "eval_dataset_revision", WIKITEXT_REVISION),
+        "--eval-dataset-split",
+        getattr(args, "eval_dataset_split", DEFAULT_EVAL_SPLIT),
         "--samples",
         str(args.samples),
         "--seq-len",
@@ -416,6 +431,11 @@ def _compare(args: argparse.Namespace, workdir: Path) -> None:
             "revision": getattr(args, "revision", DEFAULT_REVISION),
             "ppl_windows": args.ppl_windows,
             "seq_len": args.seq_len,
+            "seed": getattr(args, "seed", 7),
+            "eval_dataset": getattr(args, "eval_dataset", DEFAULT_EVAL_DATASET),
+            "eval_dataset_config": getattr(args, "eval_dataset_config", DEFAULT_EVAL_CONFIG),
+            "eval_dataset_revision": getattr(args, "eval_dataset_revision", WIKITEXT_REVISION),
+            "eval_dataset_split": getattr(args, "eval_dataset_split", DEFAULT_EVAL_SPLIT),
         },
         "rows": rows,
     }
@@ -434,6 +454,10 @@ def main() -> None:
     parser.add_argument("--model-id", default=DEFAULT_MODEL)
     parser.add_argument("--revision", default=DEFAULT_REVISION)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--eval-dataset", default=DEFAULT_EVAL_DATASET, help="evaluation dataset repo id")
+    parser.add_argument("--eval-dataset-config", default=DEFAULT_EVAL_CONFIG, help="evaluation dataset config")
+    parser.add_argument("--eval-dataset-revision", default=WIKITEXT_REVISION, help="locked evaluation dataset revision")
+    parser.add_argument("--eval-dataset-split", default=DEFAULT_EVAL_SPLIT, help="evaluation split")
     parser.add_argument("--samples", type=int, default=128)
     parser.add_argument("--seq-len", type=int, default=512)
     parser.add_argument("--ppl-windows", type=int, default=64)

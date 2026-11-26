@@ -15,6 +15,10 @@ MARKER = "@@METRICS@@"
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--artifact-uri", required=True)
+    parser.add_argument("--dataset", default="Salesforce/wikitext")
+    parser.add_argument("--dataset-config", default="wikitext-2-raw-v1")
+    parser.add_argument("--dataset-revision", default="b08601e04326c79dfdd32d625aee71d232d685c3")
+    parser.add_argument("--dataset-split", default="test")
     parser.add_argument("--seq-len", type=int, default=512)
     parser.add_argument("--max-windows", type=int, default=64)
     parser.add_argument("--max-new-tokens", type=int, default=16)
@@ -42,6 +46,10 @@ def main() -> None:
         kind="directory",
     )
     metrics = PerplexityEvaluator(
+        dataset=args.dataset,
+        config=args.dataset_config,
+        revision=args.dataset_revision,
+        split=args.dataset_split,
         seq_len=args.seq_len,
         max_windows=args.max_windows,
         max_new_tokens=args.max_new_tokens,
