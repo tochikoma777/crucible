@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.7 · **对应 tag**：`v0.6.0` · **更新日期**：2026-11-26
+> **当前版本**：v0.8 · **对应 tag**：`v0.7.0` · **更新日期**：2026-11-27
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -16,7 +16,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M5 实测 137 个，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
+# 全部测试（M6 实测 145 个 = 139 既有 + 6 离散度，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
@@ -46,6 +46,14 @@ cd web && npm install && npm test
 python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke
 python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
 python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
+
+# M6：3 seed × 2 数据集离散度（每 seed 独立 workdir，先 baseline 再 gptq 再 compare）
+.venv/bin/python -m ci.m2_methods --method baseline --seed 7 --workdir runs/m6/wikitext2-seed7
+.venv/bin/python -m ci.m2_methods --method gptq     --seed 7 --workdir runs/m6/wikitext2-seed7
+.venv/bin/python -m ci.m2_methods --method compare  --seed 7 --workdir runs/m6/wikitext2-seed7
+# 第二数据集：追加 --eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1
+python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db \
+  --out runs/m6/dispersion-report.md --dispersion-root runs/m6
 
 # M5：GGUF 黑盒产物接入（需自备 llama.cpp 与 GGUF；不生产 GGUF）
 .venv/bin/python -m ci.m5_gguf --gguf <x.gguf> --model-id <GGUF repo> --revision <commit> \

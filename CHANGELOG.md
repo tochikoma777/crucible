@@ -1,8 +1,28 @@
 # CHANGELOG
 
-> **当前版本**：v0.7 · **对应 tag**：`v0.6.0` · **更新日期**：2026-11-26
+> **当前版本**：v0.8 · **对应 tag**：`v0.7.0` · **更新日期**：2026-11-27
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
 
+
+## v0.7.0 — 2026-11-27
+
+M6 稳健性与可复现。第七个代码里程碑。
+
+**新增**
+
+- 多 seed 离散度协议：固定 3B / GPTQ g128 / wikitext2 校准，只变 seed（7 / 13 / 42）；显式按 seed 打乱校准集使 seed 真正生效。
+- 第二数据集对照：wikitext-103-v1（锁同 revision `b08601e04326c79dfdd32d625aee71d232d685c3`，64×512 窗口），同 3 seed；`ci/m2_methods.py` 新增 `--eval-dataset` / `--eval-dataset-config` / `--eval-dataset-revision` / `--eval-dataset-split`，`eval.worker` 同口径。
+- 派生离散度视图：`api/report.py::build_dispersion` + `render_markdown` + `--dispersion-root`；不改 L4 schema、不写回 `quality.recovery`；6 项新测试（`tests/test_dispersion.py`）。
+
+**实测**
+
+- wikitext2 GPTQ PPL 11.6153–11.6278（极差 0.0125），恢复率 0.9574–0.9584（极差 0.0010）；wikitext103 PPL 11.6283–11.6752（极差 0.0468），恢复率 0.9557–0.9596（极差 0.0039）；FP16 基线 PPL 不随 seed 变。
+- 139 既有 unittest + 6 新增 = 145 unittest（5 skip）+ 6 前端测试全绿；PR 门禁三步 PASS。
+
+**边界**
+
+- `shuffle_calibration_samples=True` 在本机 llmcompressor 0.15 build 上触发 `RandomSampler` float 索引崩溃；保留失败 Run，改用显式打乱，协议差异见 `docs/记录/数据源手册.md` §11.4。
+- 逐层敏感度真值仍未采集（mock ⚠️）；7B 白盒评测仍 ⚠️ 无结果；vLLM kernel / GGUF 量化生产仍不做。
 
 ## v0.6.0 — 2026-11-26
 

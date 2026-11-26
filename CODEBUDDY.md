@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.9 · **对应 tag**：`v0.6.0` · **生成日期**：2026-11-26（v1.9：补 M5 GGUF 黑盒接入、7B 正式评测与社区结果 schema 的命令 / 边界 / 实测口径）
+> **当前版本**：v1.10 · **对应 tag**：`v0.7.0` · **生成日期**：2026-11-27（v1.10：补 M6 多 seed 离散度协议、第二数据集命令、seed 生效实现与派生视图口径）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -13,7 +13,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、多数据集 / 多 seed 离散度、GGUF 产物自实现量化（明确不做，仅黑盒接入）；逐层敏感度无真值，面板用 mock 并标 ⚠️。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）+ M6（多 seed / 第二数据集离散度、seed 生效、派生视图）已完成。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**尚未建立**：vLLM 专用 kernel、逐层敏感度真值（面板用 mock 并标 ⚠️）；GGUF 产物自实现量化明确不做，仅黑盒接入。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -24,7 +24,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 ---
 
-## 0. 常用命令（M0 / M1 / M2 实测）🔒
+## 0. 常用命令（M0 / M1 / M2 / M6 实测）🔒
 
 stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真实量化命令必须用 `.venv/bin/python`（Python 3.13 实测）。全部从仓库根执行。
 
@@ -44,6 +44,9 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | M2 三方法矩阵 | `ci/m2_methods.py`：`--method baseline` → `rtn` → `gptq` → `compare`，例如 `.venv/bin/python -m ci.m2_methods --method gptq --group-size 64 --workdir runs/m2-methods`（`--group-size 64/128` 可选；`--resume-state` 续跑；workdir 默认 `runs/m2-methods`；另有 `--model-id` / `--revision` / `--seed` / `--samples` / `--seq-len` / `--ppl-windows` 可调） |
 | M5 GGUF 黑盒评测 | `.venv/bin/python -m ci.m5_gguf --gguf <x.gguf> --model-id <GGUF repo> --revision <commit> --tokenizer-path <FP16 snapshot> --tokenizer-model-id <id> --tokenizer-revision <commit> --lib-dir <llama.cpp 目录> --baseline-db runs/m2-methods/crucible.db --baseline-run-id <id> --base-model-id <FP16 id> --workdir runs/m5-gguf`（validate → evaluate → compare；`--device cpu|gpu`，默认 cpu；可选 `--server-bin` / `--threads` / `--seq-len` / `--max-windows` / `--max-new-tokens`；产出 `gguf_result.json`） |
 | 社区结果校验 | `python3 -m ci.community_results <result.json>`（schema `crucible-community-result/1`；stdlib；`-` 读 stdin） |
+| M6 多 seed 矩阵（3B GPTQ g128） | 每 seed 独立 workdir，重复 baseline → gptq → compare：`--seed 7\|13\|42 --workdir runs/m6/wikitext2-seed<N>`；seed 只改变校准样本顺序（显式打乱），recipe 其它字段不变 |
+| M6 第二数据集 | `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（同锁 revision `b08601e04326c79dfdd32d625aee71d232d685c3`，窗口仍 64×512）；`eval.worker` 同口径 |
+| 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6`（派生视图，不改 L4 schema、不写回 `quality.recovery`） |
 | M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
@@ -76,6 +79,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `api/` `web/` | M3 已实现：`api/` FastAPI 输出 Run Record JSON 与图表视图；`web/` React + ECharts 四类图与下钻；可改可测 |
 | `ci/plugin_template/` `ci/recovery_gate.py` `api/report.py` | M4 已实现：插件脚手架、PR 恢复率门禁、报告导出；CI workflow 在 `.github/workflows/pr-smoke.yml` |
 | `backends/gguf_llamacpp.py` `eval/llamacpp_engine.py` `eval/gguf_worker.py` `eval/gguf_eval.py` `ci/m5_gguf.py` `ci/community_results.py` | M5 已实现：GGUF 黑盒接入（llama.cpp）与社区结果 schema；社区结果是外部对照层，不写回 RunStore |
+| `backends/llmcompressor.py` `ci/m2_methods.py` `eval/worker.py` `eval/harness.py` `api/report.py` `tests/test_dispersion.py` | M6 已实现：按 seed 显式打乱校准集使 seed 真正生效；第二数据集 CLI 与 worker 同口径；`build_dispersion` 派生视图；不改 L4 schema 与 `MethodAdapter` 契约 |
 | `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
 
@@ -177,7 +181,7 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
-| 测试状态 | 139 个 unittest（系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；覆盖率未采集 ⚠️ |
+| 代码 tag | `v0.7.0`（M6，2026-11-27，待 `/end` 校验）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
+| 测试状态 | 145 个 unittest（139 既有 + 6 `tests/test_dispersion.py`；系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 6/6；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
 | Agent 验收报告原文 | M0 / M1 / M2 / M3 / M4 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1 / M2 / M3 / M4 已归档；M0 未归档 ⚠️） |
-| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度无真值、mock 标 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219（未改善 GPTQ）。M5：7B FP16 PPL 9.4774（8 GiB offload，3.3 h，⚠️ 非可用配置）；7B RTN ⚠️ 量化成功但评测 OOM 无 PPL；3B GGUF Q4_K_M PPL 11.7177（CPU，恢复率 0.9500）/ 11.6537（GPU，恢复率 0.9552）；社区结果只做外部对照；详见 `docs/记录/数据源手册.md` §9 / §10 |
+| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度无真值、mock 标 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219（未改善 GPTQ）。M5：7B FP16 PPL 9.4774（8 GiB offload，3.3 h，⚠️ 非可用配置）；7B RTN ⚠️ 量化成功但评测 OOM 无 PPL；3B GGUF Q4_K_M PPL 11.7177（CPU，恢复率 0.9500）/ 11.6537（GPU，恢复率 0.9552）；社区结果只做外部对照；详见 `docs/记录/数据源手册.md` §9 / §10。M6：wikitext2 GPTQ PPL 极差 0.0125 / 恢复率极差 0.0010，wikitext103 极差 0.0468 / 0.0039；FP16 基线 PPL 不随 seed 变；首次 shuffle 崩溃 Run 保留 ⚠️；详见数据源手册 §11 |

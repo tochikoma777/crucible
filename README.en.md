@@ -2,8 +2,8 @@
 
 A local-first bench for LLM quantization experiments. It answers three questions about a quantization scheme: is it better than the baseline, why, and can someone else rerun it exactly?
 
-> **Version**: v0.6.0 (M5 formal evaluation and community intake) · **Tag**: `v0.6.0`
-> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema). Quality conclusions come from one machine; see below.
+> **Version**: v0.7.0 (M6 robustness and reproducibility) · **Tag**: `v0.7.0`
+> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema) + M6 (3 seeds × 2 datasets dispersion, seed effectiveness, derived view). Quality conclusions come from one machine; see below.
 
 The Chinese `README.md` is authoritative. This file adds no conclusions of its own.
 
@@ -37,6 +37,9 @@ The command prints four Run Record JSON files and one compare view, and writes:
 | Plugin template smoke | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke` |
 | Recovery gate | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json` (optional `--min-recovery <float>`) |
 | Report export | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md` (optional `--format json`) |
+| M6 multi-seed matrix | one workdir per seed, run baseline -> gptq -> compare: `--seed 7/13/42 --workdir runs/m6/wikitext2-seed<N>` |
+| M6 second dataset | add `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1` (same locked revision, 64x512 windows) |
+| Dispersion report | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
 | Dashboard dependencies | `.venv/bin/pip install -r requirements-web.txt`; `cd web && npm install` |
 | Dashboard API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | Frontend tests | `cd web && npm test` (Node >= 18) |
@@ -240,9 +243,20 @@ python3 -m ci.community_results path/to/result.json
 
 A validated result stays a plain dictionary. It is an exchange format for lining an external number up against a Crucible one; it is not a Run Record and is never written to the RunStore.
 
+## M6 robustness and reproducibility (measured)
+
+3B / W4A16 GPTQ g128, fixed model / recipe / protocol; only the seed (7 / 13 / 42) and the evaluation set (wikitext2 / wikitext103, same locked revision, 64x512 windows) vary. Seed takes effect by explicitly shuffling the calibration set before quantization; `shuffle_calibration_samples` stays `False` because turning it `True` makes llmcompressor 0.15 crash on float sampler indices (the failed Run is retained).
+
+| Eval set | seed | FP16 baseline PPL | GPTQ PPL | Recovery | Quantize time |
+|---|---|---|---|---|---|
+| wikitext2 | 7 / 13 / 42 | 11.1320 | 11.6278 / 11.6200 / 11.6153 | 0.9574 / 0.9580 / 0.9584 | 323.6 / 352.2 / 382.7 s |
+| wikitext103 | 7 / 13 / 42 | 11.1584 | 11.6752 / 11.6541 / 11.6283 | 0.9557 / 0.9575 / 0.9596 | 340.6 / 338.6 / 342.6 s |
+
+The derived report (`python3 -m api.report --dispersion-root runs/m6 ...`, no L4 schema change, no write-back to `quality.recovery`) gives within-group ranges: wikitext2 PPL **0.0125** / recovery **0.0010**; wikitext103 PPL **0.0468** / recovery **0.0039**. FP16 baseline PPL is seed-insensitive, so dispersion comes from quantization. Absolute PPL across datasets is not comparable; M2's single 0.9432 is not directly comparable either because the protocol changed. Details: `docs/记录/数据源手册.md` §11.
+
 ## Not covered
 
-vLLM-specific kernels, multi-dataset and multi-seed dispersion, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), ground truth for per-layer sensitivity. Later milestones are in `docs/设计方案.md` §10.
+vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), ground truth for per-layer sensitivity. Later milestones are in `docs/设计方案.md` §10.
 
 ## Docs and license
 

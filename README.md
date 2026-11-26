@@ -2,8 +2,8 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.6.0（M5 正式评测与社区接入）· **对应 tag**：`v0.6.0`
-> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.7.0（M6 稳健性与可复现）· **对应 tag**：`v0.7.0`
+> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）；质量结论仅限本机实测，见下文。
 > **English**：[README.en.md](README.en.md)（英文版不产生新结论，本文为权威）。
 
 ## 5 分钟上手
@@ -37,6 +37,9 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke` |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（可选 `--min-recovery <float>`） |
 | 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（`--format json` 可选） |
+| M6 多 seed 矩阵 | 每 seed 独立 workdir 跑 baseline → gptq → compare：`--seed 7/13/42 --workdir runs/m6/wikitext2-seed<N>` |
+| M6 第二数据集 | 追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（锁同 revision，窗口仍 64×512） |
+| 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |
 | 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | 前端组件测试 | `cd web && npm test`（Node ≥ 18） |
@@ -200,9 +203,20 @@ GGUF Q4_K_M 走 llama.cpp 原生 kernel，权重与峰值内存的含义不同�
 python3 -m ci.community_results tests/fixtures/community_result.json
 ```
 
+## M6 稳健性与可复现（本机实测）
+
+3B / W4A16 GPTQ g128 固定模型、recipe 与协议，只变 seed（7 / 13 / 42）与评测集（wikitext2 / wikitext103，同锁 revision、64×512），给出离散度而非单次结论。seed 真正生效靠量化前按 seed 显式打乱校准集；`shuffle_calibration_samples` 保持 `False`（直接开 `True` 会触发本机 llmcompressor 0.15 的 `RandomSampler` float 索引崩溃，失败 Run 已保留）。
+
+| 评测集 | seed | FP16 基线 PPL | GPTQ PPL | 恢复率 | 量化耗时 |
+|---|---|---|---|---|---|
+| wikitext2 | 7 / 13 / 42 | 11.1320 | 11.6278 / 11.6200 / 11.6153 | 0.9574 / 0.9580 / 0.9584 | 323.6 / 352.2 / 382.7 s |
+| wikitext103 | 7 / 13 / 42 | 11.1584 | 11.6752 / 11.6541 / 11.6283 | 0.9557 / 0.9575 / 0.9596 | 340.6 / 338.6 / 342.6 s |
+
+派生报告 `python3 -m api.report --dispersion-root runs/m6 ...`（不改 L4 schema、不写回 `quality.recovery`）给出组内极差：wikitext2 PPL **0.0125** / 恢复率 **0.0010**；wikitext103 PPL **0.0468** / 恢复率 **0.0039**。FP16 基线 PPL 对 seed 完全不敏感，离散度来自量化阶段。⚠️ 跨数据集绝对 PPL 不可直接比；M2 单次 0.9432 因协议变更不与 M6 数值直接比；不把单次结果写成普遍结论。详见 `docs/记录/数据源手册.md` §11。
+
 ## 未覆盖
 
-vLLM 专用 kernel、多数据集 / 多 seed 离散度、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
+vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
 
 ## 文档与许可
 
