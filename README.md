@@ -216,7 +216,7 @@ python3 -m ci.community_results tests/fixtures/community_result.json
 
 ## 未覆盖
 
-vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位）。后续里程碑见 `docs/设计方案.md` §10。
+vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位，下一阶段 M7 补）。后续阶段与当前进度见 `docs/状态.md`；原始方案里程碑见 `docs/设计方案.md` §10（止于 M5）。
 
 ## 文档与许可
 
