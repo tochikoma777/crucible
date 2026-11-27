@@ -46,14 +46,14 @@ export function bitwidthOption(points) {
   };
 }
 
-export function layerOption(rows) {
+export function layerOption(rows, mock = true) {
   const layers = rows.map((r) => r.layer);
   const groups = [...new Set(rows.map((r) => r.group))];
   const errors = rows
     .map((r) => r.error)
     .filter((value) => typeof value === 'number');
   return {
-    title: { text: '逐层敏感度热力（mock 占位）' },
+    title: { text: mock ? '逐层敏感度热力（mock 占位）' : '逐层敏感度热力（实测）' },
     tooltip: {},
     grid: { left: 64, bottom: 72 },
     xAxis: { type: 'category', data: layers },
@@ -70,11 +70,10 @@ export function layerOption(rows) {
     series: [
       {
         type: 'heatmap',
-        data: rows.map((r) => [
-          layers.indexOf(r.layer),
-          groups.indexOf(r.group),
-          r.error,
-        ]),
+        data: rows.map((r) => ({
+          value: [layers.indexOf(r.layer), groups.indexOf(r.group), r.error],
+          run_id: r.run_id,
+        })),
       },
     ],
   };
@@ -131,13 +130,20 @@ export function createComponents({ React, echarts }) {
 
   function LayerSensitivityChart({ data, onDrill }) {
     const rows = (data && data.points) || [];
+    const mock = !data || data.mock !== false;
+    const warning = data && data.warning;
     return h('section', { className: 'panel' }, [
       h('h2', { key: 'title' }, '逐层敏感度热力'),
-      h('p', { key: 'warning', className: 'warning' }, (data && data.warning) || ''),
+      h(
+        'p',
+        { key: 'source', 'data-testid': 'layer-source' },
+        mock ? 'mock 占位' : '实测（relative_hidden_state_change）'
+      ),
+      warning ? h('p', { key: 'warning', className: 'warning' }, warning) : null,
       h(ChartBox, {
         key: 'chart',
         name: 'layer-sensitivity',
-        option: layerOption(rows),
+        option: layerOption(rows, mock),
         onDrill,
       }),
     ]);

@@ -51,6 +51,26 @@ test('逐层热力 option 必须带 visualMap（ECharts 硬性要求）', () => 
   assert.ok(option.visualMap.max >= 0);
 });
 
+test('逐层敏感度真值渲染为实测且可下钻到 run', () => {
+  const real = {
+    points: [
+      { run_id: 'real-run', layer: 'L1', group: 'llmcompressor-w4a16-gptq', error: 0.2 },
+      { run_id: 'real-run', layer: 'L2', group: 'llmcompressor-w4a16-gptq', error: 0.4 },
+    ],
+    mock: false,
+    warning: null,
+    metric: 'relative_hidden_state_change',
+  };
+  const html = renderToStaticMarkup(
+    React.createElement(E.LayerSensitivityChart, { data: real })
+  );
+  assert.match(html, /实测/);
+  assert.doesNotMatch(html, /mock 占位/);
+  const option = layerOption(real.points, false);
+  assert.equal(option.series[0].data[0].run_id, 'real-run');
+  assert.deepEqual(option.series[0].data[0].value, [0, 0, 0.2]);
+});
+
 test('点图下钻数据通路：选中的 run 显示完整血缘', () => {
   const html = renderToStaticMarkup(
     React.createElement(E.LineagePanel, {

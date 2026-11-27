@@ -78,6 +78,40 @@ def _evaluate_points(records: list[RunRecord]) -> list[dict[str, Any]]:
     return points
 
 
+def _layer_error_points(
+    records: list[RunRecord],
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Derive real per-layer diagnostic rows; one group per adapter_name."""
+    points: list[dict[str, Any]] = []
+    metric: str | None = None
+    for record in records:
+        if record.execution.stage != "evaluate" or record.execution.status != "succeeded":
+            continue
+        payload = record.metrics.diagnostic.get("layer_error")
+        if not isinstance(payload, dict):
+            continue
+        layers = payload.get("layers")
+        if not isinstance(layers, list) or not layers:
+            continue
+        metric = metric or payload.get("metric")
+        for row in layers:
+            if not isinstance(row, dict) or "layer" not in row or "error" not in row:
+                continue
+            value = row["error"]
+            if not isinstance(value, (int, float)):
+                continue
+            points.append(
+                {
+                    "run_id": record.run_id,
+                    "adapter_name": record.provenance.adapter_name,
+                    "layer": f"L{row['layer']}",
+                    "group": record.provenance.adapter_name,
+                    "error": value,
+                }
+            )
+    return points, metric
+
+
 def chart_payload(
     records: list[RunRecord],
     *,
@@ -85,10 +119,28 @@ def chart_payload(
 ) -> dict[str, Any]:
     """View data for the four charts, all derived from real Run Records.
 
-    ``layer_error`` has no real source in M3. When a mock table is supplied it
-    is explicitly flagged so the UI cannot present it as measured data.
+    ``layer_error`` is collected by the M7 evaluator. Until a real record has
+    it, a supplied mock table is explicitly flagged so the UI cannot present
+    it as measured data.
     """
     points = _evaluate_points(records)
+    real_layer_points, layer_metric = _layer_error_points(records)
+    if real_layer_points:
+        layer_sensitivity: dict[str, Any] = {
+            "points": real_layer_points,
+            "mock": False,
+            "warning": None,
+            "metric": layer_metric,
+            "note": "真实逐层诊断；点图下钻到单次 Run",
+        }
+    else:
+        layer_sensitivity = {
+            "points": layer_error_mock or [],
+            "mock": True,
+            "warning": _LAYER_ERROR_WARNING,
+            "metric": None,
+            "note": "无真实逐层诊断时回退到 mock",
+        }
     return {
         "pareto": {
             "points": points,
@@ -103,11 +155,7 @@ def chart_payload(
             "y": "recovery",
             "note": "bits 由 adapter_name 派生，不是 Run Record 字段",
         },
-        "layer_sensitivity": {
-            "points": layer_error_mock or [],
-            "mock": True,
-            "warning": _LAYER_ERROR_WARNING,
-        },
+        "layer_sensitivity": layer_sensitivity,
         "lineage": {
             "by_run_id": {record.run_id: record_dict(record) for record in records},
         },

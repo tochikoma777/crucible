@@ -18,6 +18,52 @@ from core.records import Metrics
 from methods.base import ArtifactRef, RunContext
 
 WIKITEXT_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
+_LAYER_ERROR_METRIC = "relative_hidden_state_change"
+
+
+def _layer_error_sums(hidden_states: Any) -> tuple[list[float], int]:
+    """Per-layer sums of ||h_l - h_{l-1}|| / ||h_{l-1}|| over the window tokens."""
+    import torch
+
+    states = list(hidden_states)
+    if len(states) < 2:
+        return [], 0
+    sums: list[float] = []
+    token_count = 0
+    for previous, current in zip(states, states[1:]):
+        prev = previous[:, :-1, :].float()
+        cur = current[:, :-1, :].float()
+        if cur.device != prev.device:
+            cur = cur.to(prev.device)
+        delta_norm = torch.linalg.vector_norm(cur - prev, dim=-1)
+        base_norm = torch.linalg.vector_norm(prev, dim=-1).clamp_min(1e-6)
+        per_token = delta_norm / base_norm
+        sums.append(float(per_token.sum().item()))
+        token_count = int(per_token.numel())
+    return sums, token_count
+
+
+def build_layer_error(
+    sums: list[float], token_count: int, windows: int
+) -> dict[str, Any] | None:
+    """Aggregate per-layer sums into the diagnostic payload (stdlib-only)."""
+    if not sums or token_count == 0:
+        return None
+    return {
+        "metric": _LAYER_ERROR_METRIC,
+        "aggregation": "mean_over_tokens_then_windows",
+        "baseline_free": True,
+        "windows": windows,
+        "tokens": token_count,
+        "layers": [
+            {"layer": index, "error": round(value / token_count, 6)}
+            for index, value in enumerate(sums, start=1)
+        ],
+        "note": (
+            "sensitivity proxy: relative hidden-state change per decoder layer, "
+            "not FP16 reconstruction error"
+        ),
+    }
 
 
 class PerplexityEvaluator:
@@ -88,6 +134,8 @@ class PerplexityEvaluator:
         nll_sum = 0.0
         token_count = 0
         windows = 0
+        layer_sums: list[float] | None = None
+        layer_tokens = 0
         ppl_started = time.perf_counter()
         with torch.inference_mode():
             for start in range(0, self.max_windows * self.seq_len, self.seq_len):
@@ -95,8 +143,18 @@ class PerplexityEvaluator:
                 if window.numel() < 2:
                     break
                 ids = window.unsqueeze(0).to(model.device)
-                logits = model(input_ids=ids).logits[:, :-1, :]
+                outputs = model(input_ids=ids, output_hidden_states=True)
+                logits = outputs.logits[:, :-1, :]
                 labels = ids[:, 1:]
+                hidden_states = getattr(outputs, "hidden_states", None)
+                if hidden_states:
+                    window_sums, window_tokens = _layer_error_sums(hidden_states)
+                    if window_sums:
+                        if layer_sums is None:
+                            layer_sums = [0.0] * len(window_sums)
+                        for index, value in enumerate(window_sums):
+                            layer_sums[index] += value
+                        layer_tokens += window_tokens
                 window_nll = 0.0
                 for offset in range(0, logits.size(1), 128):
                     chunk = logits[:, offset : offset + 128, :].float()
@@ -112,7 +170,7 @@ class PerplexityEvaluator:
                 nll_sum += window_nll
                 token_count += int(labels.numel())
                 windows += 1
-                del logits, labels
+                del outputs, logits, labels
                 if windows % 8 == 0:
                     torch.cuda.empty_cache()
         ppl_seconds = time.perf_counter() - ppl_started
@@ -148,6 +206,9 @@ class PerplexityEvaluator:
                 "transformers": __import__("transformers").__version__,
             }
         }
+        layer_error = build_layer_error(layer_sums or [], layer_tokens, windows)
+        if layer_error is not None:
+            diagnostic["layer_error"] = layer_error
         quant_config = getattr(model.config, "quantization_config", None)
         if quant_config is not None:
             if hasattr(quant_config, "to_dict"):
