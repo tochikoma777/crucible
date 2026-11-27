@@ -2,8 +2,8 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.7.0（M6 稳健性与可复现）· **对应 tag**：`v0.7.0`
-> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.8.0（M7 逐层敏感度真值）· **对应 tag**：`v0.8.0`
+> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）；质量结论仅限本机实测，见下文。
 > **English**：[README.en.md](README.en.md)（英文版不产生新结论，本文为权威）。
 
 ## 5 分钟上手
@@ -40,6 +40,7 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | M6 多 seed 矩阵 | 每 seed 独立 workdir 跑 baseline → gptq → compare：`--seed 7/13/42 --shuffle-by-seed --workdir runs/m6/wikitext2-seed<N>`（开关默认关闭，复现 M6 须显式开启） |
 | M6 第二数据集 | 追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（锁同 revision，窗口仍 64×512） |
 | 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
+| M7 逐层真值重评 | `.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed`（复用已量化产物，只在新进程 validate + evaluate，写 `metrics.diagnostic.layer_error`） |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |
 | 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | 前端组件测试 | `cd web && npm test`（Node ≥ 18） |
@@ -129,7 +130,7 @@ python3 -m http.server 8080
 ```
 
 - 端点：`GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库用 `CRUCIBLE_DB=<db>` 或 `?db=<db>`（默认 `runs/m2-methods/crucible.db`）。
-- 四类图：Pareto（`recovery` × `weight_bytes`，按 `execution.backend` 分组）、bitwidth（`bits` × `recovery`）、逐层敏感度热力（⚠️ mock 占位，无真值）、Run 血缘（点图下钻到单次 Run 全链路）。
+- 四类图：Pareto（`recovery` × `weight_bytes`，按 `execution.backend` 分组）、bitwidth（`bits` × `recovery`）、逐层敏感度热力（M7 起读真值，无真值时回退 mock 并标 ⚠️）、Run 血缘（点图下钻到单次 Run 全链路）。
 - 契约说明：`recovery` 由 `eval/recovery.py` 从真实 PPL 派生，`bits` 从 `adapter_name` 派生；两者都不是 Run Record 存储字段，`api/` 不写回 schema。
 - 实测：API 读 M2 库 `/runs` 200（11 条）、`/charts` 200（4 点），恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`；真实数据渲染 SVG 通过；`cd web && npm test` 6/6。
 
@@ -214,9 +215,22 @@ python3 -m ci.community_results tests/fixtures/community_result.json
 
 派生报告 `python3 -m api.report --dispersion-root runs/m6 ...`（不改 L4 schema、不写回 `quality.recovery`）给出组内极差：wikitext2 PPL **0.0125** / 恢复率 **0.0010**；wikitext103 PPL **0.0468** / 恢复率 **0.0039**。FP16 基线 PPL 对 seed 完全不敏感，离散度来自量化阶段。⚠️ 跨数据集绝对 PPL 不可直接比；M2 单次 0.9432 因协议变更不与 M6 数值直接比；不把单次结果写成普遍结论。详见 `docs/记录/数据源手册.md` §11。
 
+## M7 逐层敏感度真值（本机实测）
+
+3B GPTQ g128 复用 M6 seed=7 产物，只在新进程重评（不重跑量化）；evaluate run `7e03c6c47c05876c74cb0743` 写入 `metrics.diagnostic.layer_error`，36 层逐层可索引。
+
+| 项 | 值 |
+|---|---|
+| PPL | 11.627836（与 M6 seed=7 逐位一致） |
+| 指标 | `relative_hidden_state_change`，同 64×512 窗口，baseline-free 代理 |
+| error 范围 | 0.264659 – 19.305201 |
+| 异常层 | L1 19.305201（embedding → decoder 尺度跃迁）、L36 0.875582 |
+
+面板热力图读真值、可点图下钻到该 run；无真值时才回退 mock 并标 ⚠️。口径与证据见 `docs/记录/数据源手册.md` §12。FP16 对照逐层重建误差未采集 ⚠️（8 GiB 无法同时加载 3B FP16 与量化模型）。
+
 ## 未覆盖
 
-vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度真值未采集（mock 占位，下一阶段 M7 补）。后续阶段与当前进度见 `docs/状态.md`；原始方案里程碑见 `docs/设计方案.md` §10（止于 M5）。
+vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度 FP16 对照真值未采集（M7 已建 baseline-free 真值，面板不再全靠 mock）。后续阶段与当前进度见 `docs/状态.md`；原始方案里程碑见 `docs/设计方案.md` §10（止于 M5）。
 
 ## 文档与许可
 

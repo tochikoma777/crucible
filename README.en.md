@@ -2,8 +2,8 @@
 
 A local-first bench for LLM quantization experiments. It answers three questions about a quantization scheme: is it better than the baseline, why, and can someone else rerun it exactly?
 
-> **Version**: v0.7.0 (M6 robustness and reproducibility) · **Tag**: `v0.7.0`
-> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema) + M6 (3 seeds × 2 datasets dispersion, seed effectiveness, derived view). Quality conclusions come from one machine; see below.
+> **Version**: v0.8.0 (M7 per-layer sensitivity ground truth) · **Tag**: `v0.8.0`
+> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema) + M6 (3 seeds × 2 datasets dispersion, seed effectiveness, derived view) + M7 (per-layer sensitivity collection and panel consumption). Quality conclusions come from one machine; see below.
 
 The Chinese `README.md` is authoritative. This file adds no conclusions of its own.
 
@@ -40,6 +40,7 @@ The command prints four Run Record JSON files and one compare view, and writes:
 | M6 multi-seed matrix | one workdir per seed, run baseline -> gptq -> compare: `--seed 7/13/42 --shuffle-by-seed --workdir runs/m6/wikitext2-seed<N>` (opt-in; default off to preserve M0-M5 reproducibility) |
 | M6 second dataset | add `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1` (same locked revision, 64x512 windows) |
 | Dispersion report | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
+| M7 per-layer re-evaluation | `.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed` (reuse the quantized artifact; validate + evaluate in a fresh process, writing `metrics.diagnostic.layer_error`) |
 | Dashboard dependencies | `.venv/bin/pip install -r requirements-web.txt`; `cd web && npm install` |
 | Dashboard API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | Frontend tests | `cd web && npm test` (Node >= 18) |
@@ -254,9 +255,22 @@ A validated result stays a plain dictionary. It is an exchange format for lining
 
 The derived report (`python3 -m api.report --dispersion-root runs/m6 ...`, no L4 schema change, no write-back to `quality.recovery`) gives within-group ranges: wikitext2 PPL **0.0125** / recovery **0.0010**; wikitext103 PPL **0.0468** / recovery **0.0039**. FP16 baseline PPL is seed-insensitive, so dispersion comes from quantization. Absolute PPL across datasets is not comparable; M2's single 0.9432 is not directly comparable either because the protocol changed. Details: `docs/记录/数据源手册.md` §11.
 
+## M7 per-layer sensitivity (measured)
+
+The 3B GPTQ g128 artifact from M6 seed 7 was re-evaluated in a fresh process (no re-quantization). Evaluate run `7e03c6c47c05876c74cb0743` writes `metrics.diagnostic.layer_error` with 36 indexable layers.
+
+| Item | Value |
+|---|---|
+| PPL | 11.627836 (bit-identical to M6 seed 7) |
+| Metric | `relative_hidden_state_change`, same 64x512 windows, baseline-free proxy |
+| Error range | 0.264659 - 19.305201 |
+| Outliers | L1 19.305201 (embedding-to-decoder scale jump), L36 0.875582 |
+
+The panel heatmap reads real values and drills down to the run; mock is only a fallback flagged with a warning. Protocol and evidence: `docs/记录/数据源手册.md` §12. FP16-reference per-layer reconstruction error remains uncollected (8 GiB cannot hold both 3B FP16 and the quantized model).
+
 ## Not covered
 
-vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), ground truth for per-layer sensitivity. Later milestones are in `docs/设计方案.md` §10.
+vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), FP16-reference per-layer reconstruction error (M7 provides a baseline-free proxy; the panel no longer relies solely on mock). Later milestones are in `docs/设计方案.md` §10.
 
 ## Docs and license
 

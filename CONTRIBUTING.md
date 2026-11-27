@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.8 · **对应 tag**：`v0.7.0` · **更新日期**：2026-11-27
+> **当前版本**：v0.9 · **对应 tag**：`v0.8.0` · **更新日期**：2026-11-27
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -59,6 +59,10 @@ python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db \
 .venv/bin/python -m ci.m5_gguf --gguf <x.gguf> --model-id <GGUF repo> --revision <commit> \
   --tokenizer-path <FP16 snapshot> --tokenizer-model-id <FP16 id> --tokenizer-revision <commit> \
   --lib-dir <llama.cpp 目录> --workdir runs/m5-gguf --device cpu
+# M7：复用已量化产物只重评，采集 metrics.diagnostic.layer_error
+.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 \
+  --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed
+
 # 社区结果校验（stdlib，不写 RunStore）
 python3 -m ci.community_results tests/fixtures/community_result.json
 ```

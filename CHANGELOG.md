@@ -1,8 +1,28 @@
 # CHANGELOG
 
-> **当前版本**：v0.8 · **对应 tag**：`v0.7.0` · **更新日期**：2026-11-27
+> **当前版本**：v0.9 · **对应 tag**：`v0.8.0` · **更新日期**：2026-11-27
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
 
+
+## v0.8.0 — 2026-11-27
+
+M7 逐层敏感度真值采集与面板消费。第八个代码里程碑。
+
+**新增**
+
+- `eval/harness.py`：evaluate 时 `output_hidden_states=True`，按同 64×512 窗口计算逐层相对隐藏态变化，写入 `metrics.diagnostic.layer_error`（36 层逐层可索引）；不改 L4 schema、不写回 `quality.recovery`。
+- `api/contract.py` / `web/src/charts.js`：从真实 Run Record 派生 `layer_sensitivity.points`（含 `run_id` 可下钻），`mock=false`；无真值时才回退 mock 并标 ⚠️。
+- 口径落盘 `docs/记录/数据源手册.md` §12；`tests/test_harness.py`（3 项）+ `tests/test_api.py`（2 项）+ 前端真值渲染测试（1 项）。
+
+**实测**
+
+- 复用 M6 seed=7 GPTQ g128 产物，`--resume-state` 新进程只重评：evaluate run `7e03c6c47c05876c74cb0743`，PPL 11.627836（与 M6 逐位一致），36 层 / 32768 token / 64 窗口，`error` 范围 0.264659–19.305201；L1（embedding→decoder 尺度跃迁）与 L36（0.875582）为异常层。
+- 153 unittest（5 skip）+ 7 前端测试全绿；PR 门禁 4 行 PASS；CPU 四阶段冒烟 4 条 Run。
+
+**边界**
+
+- 指标是 baseline-free 敏感度代理，**不是** FP16 ↔ 量化重建误差；8 GiB 无法同时加载 3B FP16 与量化模型，对照真值 ⚠️ 未采集。
+- 单次 Run 的诊断不写成普遍结论；7B 与 3B 不混算；CPU / GPU 效率口径分列。
 
 ## v0.7.0 — 2026-11-27
 
