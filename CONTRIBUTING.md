@@ -16,7 +16,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M6 实测 145 个 = 139 既有 + 6 离散度，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
+# 全部测试（M6 实测 148 个 = 139 既有 + 6 离散度 + 3 seed 开关，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试
@@ -48,9 +48,9 @@ python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json
 python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md
 
 # M6：3 seed × 2 数据集离散度（每 seed 独立 workdir，先 baseline 再 gptq 再 compare）
-.venv/bin/python -m ci.m2_methods --method baseline --seed 7 --workdir runs/m6/wikitext2-seed7
-.venv/bin/python -m ci.m2_methods --method gptq     --seed 7 --workdir runs/m6/wikitext2-seed7
-.venv/bin/python -m ci.m2_methods --method compare  --seed 7 --workdir runs/m6/wikitext2-seed7
+.venv/bin/python -m ci.m2_methods --method baseline --seed 7 --shuffle-by-seed --workdir runs/m6/wikitext2-seed7
+.venv/bin/python -m ci.m2_methods --method gptq     --seed 7 --shuffle-by-seed --workdir runs/m6/wikitext2-seed7
+.venv/bin/python -m ci.m2_methods --method compare  --seed 7 --shuffle-by-seed --workdir runs/m6/wikitext2-seed7
 # 第二数据集：追加 --eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1
 python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db \
   --out runs/m6/dispersion-report.md --dispersion-root runs/m6

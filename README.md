@@ -37,7 +37,7 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke` |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（可选 `--min-recovery <float>`） |
 | 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（`--format json` 可选） |
-| M6 多 seed 矩阵 | 每 seed 独立 workdir 跑 baseline → gptq → compare：`--seed 7/13/42 --workdir runs/m6/wikitext2-seed<N>` |
+| M6 多 seed 矩阵 | 每 seed 独立 workdir 跑 baseline → gptq → compare：`--seed 7/13/42 --shuffle-by-seed --workdir runs/m6/wikitext2-seed<N>`（开关默认关闭，复现 M6 须显式开启） |
 | M6 第二数据集 | 追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（锁同 revision，窗口仍 64×512） |
 | 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |

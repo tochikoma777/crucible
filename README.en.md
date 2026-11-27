@@ -37,7 +37,7 @@ The command prints four Run Record JSON files and one compare view, and writes:
 | Plugin template smoke | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke` |
 | Recovery gate | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json` (optional `--min-recovery <float>`) |
 | Report export | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md` (optional `--format json`) |
-| M6 multi-seed matrix | one workdir per seed, run baseline -> gptq -> compare: `--seed 7/13/42 --workdir runs/m6/wikitext2-seed<N>` |
+| M6 multi-seed matrix | one workdir per seed, run baseline -> gptq -> compare: `--seed 7/13/42 --shuffle-by-seed --workdir runs/m6/wikitext2-seed<N>` (opt-in; default off to preserve M0-M5 reproducibility) |
 | M6 second dataset | add `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1` (same locked revision, 64x512 windows) |
 | Dispersion report | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
 | Dashboard dependencies | `.venv/bin/pip install -r requirements-web.txt`; `cd web && npm install` |
