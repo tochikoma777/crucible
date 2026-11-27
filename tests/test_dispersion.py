@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from api.report import build_dispersion, build_report, render_markdown
+from ci.m2_methods import _recipe
 from core.hashing import config_hash
 from core.store import RunStore
 
@@ -124,6 +126,42 @@ class DispersionViewTest(unittest.TestCase):
             config_hash(recipe, seed=7, **kwargs),
             config_hash(recipe, seed=13, **kwargs),
         )
+
+
+class M6SeedSwitchTest(unittest.TestCase):
+    """The seed-shuffle protocol must be opt-in, not a global default."""
+
+    def _args(self, shuffle: bool) -> argparse.Namespace:
+        return argparse.Namespace(
+            samples=128,
+            seq_len=512,
+            group_size=128,
+            shuffle_by_seed=shuffle,
+            gpu_memory="5GiB",
+            cpu_memory="8GiB",
+            recipe_prefix="qwen2.5-3b",
+        )
+
+    def test_default_recipe_has_no_shuffle_field(self) -> None:
+        recipe = _recipe("m6", "gptq", self._args(False), "digest")
+        self.assertNotIn("shuffle_calibration_by_seed", recipe["calibration"])
+
+    def test_switch_adds_shuffle_field(self) -> None:
+        recipe = _recipe("m6", "gptq", self._args(True), "digest")
+        self.assertTrue(recipe["calibration"]["shuffle_calibration_by_seed"])
+
+    def test_switch_changes_config_hash(self) -> None:
+        kwargs: dict[str, Any] = {
+            "seed": 7,
+            "model_id": "Qwen/Qwen2.5-3B-Instruct",
+            "model_revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+            "backend": "llmcompressor",
+            "adapter_name": "llmcompressor-w4a16-gptq",
+            "adapter_version": "0.15.0",
+        }
+        default = config_hash(_recipe("m6", "gptq", self._args(False), "digest"), **kwargs)
+        switched = config_hash(_recipe("m6", "gptq", self._args(True), "digest"), **kwargs)
+        self.assertNotEqual(default, switched)
 
 
 if __name__ == "__main__":

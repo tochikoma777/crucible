@@ -132,6 +132,9 @@ def _recipe(
             "symmetric": True,
             "algorithm": algorithm,
         }
+    if getattr(args, "shuffle_by_seed", False):
+        # M6-only protocol; absent by default so M0-M5 hashes stay stable.
+        recipe["calibration"]["shuffle_calibration_by_seed"] = True
     return recipe
 
 
@@ -313,6 +316,7 @@ def _quantize(args: argparse.Namespace, workdir: Path, algorithm: str) -> None:
         _max_memory(args)["cpu"],
         "--recipe-prefix",
         _recipe_prefix(args),
+        *(["--shuffle-by-seed"] if getattr(args, "shuffle_by_seed", False) else []),
         "--resume-state",
         str(phase_path),
     ]
@@ -458,6 +462,7 @@ def main() -> None:
     parser.add_argument("--eval-dataset-config", default=DEFAULT_EVAL_CONFIG, help="evaluation dataset config")
     parser.add_argument("--eval-dataset-revision", default=WIKITEXT_REVISION, help="locked evaluation dataset revision")
     parser.add_argument("--eval-dataset-split", default=DEFAULT_EVAL_SPLIT, help="evaluation split")
+    parser.add_argument("--shuffle-by-seed", action="store_true", help="M6 only: shuffle calibration samples by seed")
     parser.add_argument("--samples", type=int, default=128)
     parser.add_argument("--seq-len", type=int, default=512)
     parser.add_argument("--ppl-windows", type=int, default=64)

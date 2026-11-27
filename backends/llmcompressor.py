@@ -108,17 +108,18 @@ class LlmCompressorW4A16:
             revision=calibration.get("revision", WIKITEXT_REVISION),
         )
 
-        # Seed drives the calibration sample order explicitly. We shuffle the
-        # dataset ourselves and keep shuffle_calibration_samples=False:
-        # llmcompressor's RandomSampler feeds float indices into embedding on
-        # the installed build (b12359-era), which crashes GPTQ calibration.
-        import random
+        # M6-only protocol: seed drives the calibration sample order. Default
+        # OFF so M0-M5 runs reproduce byte-identically. We shuffle ourselves
+        # and keep shuffle_calibration_samples=False because llmcompressor's
+        # RandomSampler feeds float indices into embedding on this build.
+        if bool(calibration.get("shuffle_calibration_by_seed", False)):
+            import random
 
-        rng = random.Random(ctx.seed)
-        order = list(range(len(dataset)))
-        rng.shuffle(order)
-        dataset = dataset.select(order)
-        set_seed(ctx.seed)
+            rng = random.Random(ctx.seed)
+            order = list(range(len(dataset)))
+            rng.shuffle(order)
+            dataset = dataset.select(order)
+            set_seed(ctx.seed)
         torch.cuda.empty_cache()
         # A non-default budget (e.g. 7B on an 8 GiB card) enables accelerate
         # offload; llmcompressor converts such a model to CT offload in oneshot.
