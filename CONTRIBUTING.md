@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.9 · **对应 tag**：`v0.8.0` · **更新日期**：2026-11-27
+> **当前版本**：v0.10 · **对应 tag**：`v0.9.0` · **更新日期**：2026-11-29
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -62,6 +62,15 @@ python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db \
 # M7：复用已量化产物只重评，采集 metrics.diagnostic.layer_error
 .venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 \
   --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed
+
+# M8：云端 7B（凭据只放仓库外 env 文件，不入库）
+# 无卡模式准备：M8_NO_GPU=1 scripts/m8_cloud.sh env（装依赖 / 校验，不跑阶段）
+source ~/.config/crucible/m8.env
+scripts/m8_cloud.sh upload
+scripts/m8_cloud.sh env                    # GPU 模式：校验 4090 / CUDA
+HF_HUB_OFFLINE=1 scripts/m8_cloud.sh run baseline
+HF_HUB_OFFLINE=1 scripts/m8_cloud.sh run gptq --group-size 64
+scripts/m8_cloud.sh fetch                  # 每阶段后立即回传证据
 
 # 社区结果校验（stdlib，不写 RunStore）
 python3 -m ci.community_results tests/fixtures/community_result.json

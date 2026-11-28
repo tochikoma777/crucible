@@ -2,8 +2,8 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.8.0（M7 逐层敏感度真值）· **对应 tag**：`v0.8.0`
-> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）；质量结论仅限本机实测，见下文。
+> **当前版本**：v0.9.0（M8 7B 云端白盒评测）· **对应 tag**：`v0.9.0`
+> **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）+ M8（7B 云端白盒矩阵、3B 无 offload 对照）；质量结论仅限实测，见下文。
 > **English**：[README.en.md](README.en.md)（英文版不产生新结论，本文为权威）。
 
 ## 5 分钟上手
@@ -41,6 +41,7 @@ python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 | M6 第二数据集 | 追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（锁同 revision，窗口仍 64×512） |
 | 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6` |
 | M7 逐层真值重评 | `.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed`（复用已量化产物，只在新进程 validate + evaluate，写 `metrics.diagnostic.layer_error`） |
+| M8 云端 7B 评测 | `scripts/m8_cloud.sh env` / `run baseline|rtn|gptq|awq|compare` / `fetch`；凭据从仓库外环境变量读取（`M8_HOST` / `M8_PORT` / `M8_USER` / `M8_KEY`）；无卡模式用 `M8_NO_GPU=1` 只装依赖，GPU 模式以 `HF_HUB_OFFLINE=1` 用离线缓存跑评测 |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install` |
 | 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000` |
 | 前端组件测试 | `cd web && npm test`（Node ≥ 18） |
@@ -228,9 +229,23 @@ python3 -m ci.community_results tests/fixtures/community_result.json
 
 面板热力图读真值、可点图下钻到该 run；无真值时才回退 mock 并标 ⚠️。口径与证据见 `docs/记录/数据源手册.md` §12。FP16 对照逐层重建误差未采集 ⚠️（8 GiB 无法同时加载 3B FP16 与量化模型）。
 
+## M8 7B 云端白盒评测（云端实测）
+
+AutoDL RTX 4090 24 GiB，同协议 wikitext2 64×512、锁 commit `a09a35458c702b33eeacc393d103063234e8bc28`、seed 7；`--gpu-memory 22GiB --cpu-memory 4GiB`，不再 CPU offload。证据在 `runs/m8-cloud/`，3B 无 offload 对照在 `runs/m8-3b-noload/`。
+
+| 方法 | PPL | 恢复率 | 权重 | 量化耗时 |
+|---|---|---|---|---|
+| FP16 基线 | 9.4815 | 1.0000 | 14.20 GiB | — |
+| W4A16 RTN g128 | 10.2242 | 0.9274 | 5.18 GiB | 55.1 s |
+| W4A16 GPTQ g128 | 9.9303 | 0.9548 | 5.18 GiB | 126.1 s |
+| W4A16 AWQ g128 (ASYM) | 9.8973 | 0.9580 | 5.20 GiB | 270.3 s |
+| W4A16 GPTQ g64 | 9.8714 | **0.9605** | 5.27 GiB | 126.4 s |
+
+**结论**：M5 的 7B RTN ⚠️ OOM 是本机 8 GiB 限制；24 GiB 下 RTN / GPTQ / AWQ 均可跑。7B 与 3B 不混算；峰值显存 14.6–14.9 GiB 是 HF 反量化足迹，不是 4-bit kernel。无卡模式完成模型 / 依赖 / sha256 校验，GPU 模式只跑实测，实际扣费约 9 元。口径与 run_id 见 `docs/记录/数据源手册.md` §13。
+
 ## 未覆盖
 
-vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层敏感度 FP16 对照真值未采集（M7 已建 baseline-free 真值，面板不再全靠 mock）。后续阶段与当前进度见 `docs/状态.md`；原始方案里程碑见 `docs/设计方案.md` §10（止于 M5）。
+vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；逐层 FP16↔量化重建误差未采集（M7 / M8 均为 baseline-free 代理，面板不再全靠 mock）。后续阶段与当前进度见 `docs/状态.md`；原始方案里程碑见 `docs/设计方案.md` §10（止于 M5）。
 
 ## 文档与许可
 

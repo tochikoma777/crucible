@@ -2,8 +2,8 @@
 
 A local-first bench for LLM quantization experiments. It answers three questions about a quantization scheme: is it better than the baseline, why, and can someone else rerun it exactly?
 
-> **Version**: v0.8.0 (M7 per-layer sensitivity ground truth) · **Tag**: `v0.8.0`
-> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema) + M6 (3 seeds × 2 datasets dispersion, seed effectiveness, derived view) + M7 (per-layer sensitivity collection and panel consumption). Quality conclusions come from one machine; see below.
+> **Version**: v0.9.0 (M8 cloud 7B white-box evaluation) · **Tag**: `v0.9.0`
+> **State**: M0 skeleton + M1 (RTN) + M2 (FP16 / RTN / GPTQ matrix) + M3 dashboard v1 + M4 extension and CI (AWQ, plugin template, PR gate, report export) + M5 (GGUF black-box intake, community result schema) + M6 (3 seeds × 2 datasets dispersion, seed effectiveness, derived view) + M7 (per-layer sensitivity collection and panel consumption) + M8 (cloud 7B white-box matrix, 3B no-offload control). Quality conclusions come from measured runs; see below.
 
 The Chinese `README.md` is authoritative. This file adds no conclusions of its own.
 
@@ -268,9 +268,23 @@ The 3B GPTQ g128 artifact from M6 seed 7 was re-evaluated in a fresh process (no
 
 The panel heatmap reads real values and drills down to the run; mock is only a fallback flagged with a warning. Protocol and evidence: `docs/记录/数据源手册.md` §12. FP16-reference per-layer reconstruction error remains uncollected (8 GiB cannot hold both 3B FP16 and the quantized model).
 
+## M8 cloud 7B white-box evaluation (measured)
+
+On an AutoDL RTX 4090 24 GiB with the same protocol (wikitext2 64x512, locked commit `a09a35458c702b33eeacc393d103063234e8bc28`, seed 7, `--gpu-memory 22GiB --cpu-memory 4GiB`), all white-box methods ran without CPU offload. Evidence: `runs/m8-cloud/`; 3B no-offload control: `runs/m8-3b-noload/`.
+
+| Method | PPL | Recovery | Weights | Quantize time |
+|---|---|---|---|---|
+| FP16 baseline | 9.4815 | 1.0000 | 14.20 GiB | — |
+| W4A16 RTN g128 | 10.2242 | 0.9274 | 5.18 GiB | 55.1 s |
+| W4A16 GPTQ g128 | 9.9303 | 0.9548 | 5.18 GiB | 126.1 s |
+| W4A16 AWQ g128 (ASYM) | 9.8973 | 0.9580 | 5.20 GiB | 270.3 s |
+| W4A16 GPTQ g64 | 9.8714 | **0.9605** | 5.27 GiB | 126.4 s |
+
+The M5 7B RTN OOM was a local 8 GiB limit; 24 GiB makes white-box methods runnable. 7B and 3B results are never mixed. Peak VRAM 14.6-14.9 GiB is the HF dequantized footprint, not a 4-bit kernel. Model download, install and sha256 checks ran in no-GPU mode; only measurements used the GPU (actual charge about 9 yuan). Run ids and protocol: `docs/记录/数据源手册.md` §13.
+
 ## Not covered
 
-vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), FP16-reference per-layer reconstruction error (M7 provides a baseline-free proxy; the panel no longer relies solely on mock). Later milestones are in `docs/设计方案.md` §10.
+vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a user-supplied artifact), FP16-to-quantized per-layer reconstruction error (M7 / M8 provide baseline-free proxies; the panel no longer relies solely on mock). Later milestones are in `docs/状态.md`.
 
 ## Docs and license
 

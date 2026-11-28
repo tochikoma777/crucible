@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.12 · **对应 tag**：`v0.8.0` · **生成日期**：2026-11-27（v1.12：M7 `/end` 收尾；逐层敏感度真值采集与面板消费；§0 补 M6/M7 命令与提交命名红线）
+> **当前版本**：v1.13 · **对应 tag**：`v0.9.0` · **生成日期**：2026-11-29（v1.13：M8 `/end` 收尾；云端 7B 评测命令与脚本、§7 空态对齐）
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -49,6 +49,7 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | M6 第二数据集 | 在上述三条命令后追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（同锁 revision `b08601e04326c79dfdd32d625aee71d232d685c3`，窗口仍 64×512）；`eval.worker` 同口径 |
 | 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6`（派生视图，不改 L4 schema、不写回 `quality.recovery`） |
 | M7 逐层敏感度真值 | 复用 M6 产物只重评：`.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed`（新进程 validate + evaluate，不重跑量化；写 `metrics.diagnostic.layer_error`，面板读真值、mock 仅回退） |
+| M8 云端 7B 评测 | `scripts/m8_cloud.sh`：`env` / `run baseline|rtn|gptq|awq|compare` / `fetch`；凭据只从 `M8_HOST` / `M8_PORT` / `M8_USER` / `M8_KEY` 读（放仓库外 env 文件）；`M8_NO_GPU=1` 在无卡模式只装依赖不跑阶段；实测用 `HF_HUB_OFFLINE=1` 读离线缓存，不再下载模型 |
 | M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
@@ -185,7 +186,7 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
-| 测试状态 | 153 个 unittest（148 既有 + 3 `tests/test_harness.py` + 2 `tests/test_api.py`；系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 7/7；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
-| Agent 验收报告原文 | M0–M7 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1–M7 已归档；M0 未归档 ⚠️） |
-| 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§12（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M3 面板曾用 mock 占位、M7 起改读真值 ⚠️；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 量化成功但评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 FP16 基线不随 seed 变、组内极差小、首次 shuffle 崩溃 Run 保留 ⚠️；M7 逐层真值已采、FP16 对照 ⚠️ 未采集 |
+| 代码 tag | `v0.9.0`（M8，2026-11-29，代码提交 `d945200`）；`v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
+| 测试状态 | 153 个 unittest（148 既有 + 3 `tests/test_harness.py` + 2 `tests/test_api.py`；系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；云端 8 skip；GPU 开关实测 1 通过）；前端 `npm test` 7/7；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
+| Agent 验收报告原文 | M0–M8 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1–M8 已归档；M0 未归档 ⚠️） |
+| 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§13（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层 / M8 云端 7B），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 组内极差小、FP16 基线不随 seed 变；M7 逐层真值已采；M8 24 GiB 云 GPU 上 7B FP16 / RTN / GPTQ / AWQ / GPTQ-g64 均成功、3B 无 offload 对照已补，M5 的 7B RTN ⚠️ 确认为本机 8 GiB 限制；逐层 FP16↔量化重建误差仍 ⚠️ 未采集 |
