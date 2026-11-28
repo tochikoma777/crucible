@@ -60,7 +60,7 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | 前端组件测试 | `cd web && npm test`（7 项；React SSR + 分组 / 下钻通路 / visualMap 回归 + 逐层真值渲染 / 回退） |
 | 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html`（跨域时页面用 `window.CRUCIBLE_API` 指向 API） |
 
-`-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。
+`-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。联网下载模型 / 数据集的命令在本机（WSL2）需加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`，否则 HF Hub 可能超时或 xet 报错；这是本机网络依赖，非通用必需。
 
 ## 1. 这个仓库是什么
 
@@ -73,7 +73,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 - **三个跨层契约**（英文名从第一行代码起固定）：`MethodAdapter`（白盒/黑盒收敛到同一个 `produce` 出口，幂等靠内容寻址）、`Recipe`（声明式，代码里是普通 `dict`；只有 `recipe_hash` / `config_hash` 进入 `Provenance`，recipe 正文不写回产物）、`RunRecord`（JSON schema 是前端唯一数据源，指标 `quality` / `efficiency` / `diagnostic` 分列不合并）。
 - **贯穿全系统的验收口径**：任何对比结论都要能从图上的点下钻到那次 Run 的完整血缘（recipe → 环境 → 校准集 → seed → 指标 → 产物路径）；CPU 与 GPU 效率口径分列，不进同一张 Pareto 图。
 
-### 1.2 M2 实现边界
+### 1.2 M2–M7 实现边界
 
 | 目录 | 状态 |
 |---|---|
@@ -188,4 +188,4 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 | 代码 tag | `v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
 | 测试状态 | 153 个 unittest（148 既有 + 3 `tests/test_harness.py` + 2 `tests/test_api.py`；系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；`.venv` 1 GPU skip；GPU 开关实测 1 通过）；前端 `npm test` 7/7；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
 | Agent 验收报告原文 | M0–M7 八段报告在会话输出，并归档到 `docs/记录/验收报告/`（M1–M7 已归档；M0 未归档 ⚠️） |
-| 本项目实测数据 | M2：恢复率 RTN 0.7250 / GPTQ g128 0.9432 / GPTQ g64 0.9575（§8）。M3：面板 API 真实读 M2 库，逐层敏感度当时为 mock 占位 ⚠️。M4：AWQ PPL 12.0755 / 恢复率 0.9219（未改善 GPTQ）。M5：7B FP16 PPL 9.4774（8 GiB offload，3.3 h，⚠️ 非可用配置）；7B RTN ⚠️ 量化成功但评测 OOM 无 PPL；3B GGUF Q4_K_M PPL 11.7177（CPU，恢复率 0.9500）/ 11.6537（GPU，恢复率 0.9552）；社区结果只做外部对照；详见 `docs/记录/数据源手册.md` §9 / §10。M6：wikitext2 GPTQ PPL 极差 0.0125 / 恢复率极差 0.0010，wikitext103 极差 0.0468 / 0.0039；FP16 基线 PPL 不随 seed 变；首次 shuffle 崩溃 Run 保留 ⚠️；详见数据源手册 §11。M7：真实 GPTQ g128 产物重评 run `7e03c6c47c05876c74cb0743` 含 36 层 `layer_error`，error 0.264659–19.305201（L1 为 embedding→decoder 尺度跃迁，L36 次高），面板读真值、mock 仅回退标 ⚠️；FP16 对照逐层重建误差仍 ⚠️ 未采集；详见数据源手册 §12 |
+| 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§12（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M3 面板曾用 mock 占位、M7 起改读真值 ⚠️；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 量化成功但评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 FP16 基线不随 seed 变、组内极差小、首次 shuffle 崩溃 Run 保留 ⚠️；M7 逐层真值已采、FP16 对照 ⚠️ 未采集 |
