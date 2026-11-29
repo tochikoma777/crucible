@@ -16,7 +16,7 @@ from eval.recovery import recovery_for_quality
 
 BASELINE_ADAPTER = "prebuilt-fp16"
 _W_BITS = re.compile(r"w(\d+)a\d+", re.IGNORECASE)
-_LAYER_ERROR_WARNING = "mock 占位，待 M4/M5 采集；metrics.diagnostic.layer_error 尚无真值"
+_LAYER_ERROR_WARNING = "mock 占位：metrics.diagnostic.layer_error 尚无真值；evaluate 采到真值后自动切换"
 
 
 def record_dict(record: RunRecord) -> dict[str, Any]:
@@ -64,6 +64,7 @@ def _evaluate_points(records: list[RunRecord]) -> list[dict[str, Any]]:
         points.append(
             {
                 "run_id": record.run_id,
+                "created_at": record.created_at,
                 "adapter_name": record.provenance.adapter_name,
                 "backend": record.execution.backend,
                 "visibility": record.provenance.visibility,
@@ -103,6 +104,7 @@ def _layer_error_points(
             points.append(
                 {
                     "run_id": record.run_id,
+                    "created_at": record.created_at,
                     "adapter_name": record.provenance.adapter_name,
                     "layer": f"L{row['layer']}",
                     "group": record.provenance.adapter_name,

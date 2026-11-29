@@ -4,14 +4,30 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import server from 'react-dom/server';
-import { createComponents, layerOption } from '../src/charts.js';
-import { groupByBackend, lineageChain, lineageDetail } from '../src/data.js';
+import {
+  bitwidthOption,
+  createComponents,
+  layerOption,
+  paretoOption,
+} from '../src/charts.js';
+import {
+  bitwidthGroups,
+  bytesToGiB,
+  filterRuns,
+  groupByBackend,
+  layerShape,
+  lineageChain,
+  lineageDetail,
+  scopeCharts,
+  sortRuns,
+} from '../src/data.js';
 
 const { renderToStaticMarkup } = server;
 const mock = JSON.parse(
   readFileSync(new URL('../mock/charts.json', import.meta.url), 'utf8')
 );
 const E = createComponents({ React, echarts: null });
+const mockRuns = Object.values(mock.lineage.by_run_id);
 
 test('四类图用 mock 数据可渲染（组件级）', () => {
   const html = renderToStaticMarkup(
@@ -44,11 +60,28 @@ test('逐层敏感度 mock 必须显式标记，不能冒充实测', () => {
   assert.match(html, /layer_error 尚无真值/);
 });
 
-test('逐层热力 option 必须带 visualMap（ECharts 硬性要求）', () => {
+test('逐层单 adapter 用折线，不再压成一行热力', () => {
   const option = layerOption(mock.layer_sensitivity.points);
-  assert.ok(option.visualMap, 'heatmap 缺 visualMap 时 ECharts 会抛错');
+  assert.equal(option.series[0].type, 'line');
+  assert.equal(option.series[0].data.length, 2);
+  assert.deepEqual(option.xAxis.data, ['q_proj', 'v_proj']);
+});
+
+test('逐层多 adapter 用热力，色标按 5%–95% 分位裁剪极值', () => {
+  const rows = [
+    { run_id: 'a', layer: 'L1', group: 'g1', error: 0.1 },
+    { run_id: 'a', layer: 'L2', group: 'g1', error: 0.2 },
+    { run_id: 'b', layer: 'L1', group: 'g2', error: 9.0 },
+    { run_id: 'b', layer: 'L2', group: 'g2', error: 0.3 },
+  ];
+  const shape = layerShape(rows);
+  assert.equal(shape.mode, 'heatmap');
+  assert.deepEqual(shape.groups, ['g1', 'g2']);
+  assert.deepEqual(shape.layers, ['L1', 'L2']);
+  const option = layerOption(rows);
   assert.equal(option.series[0].type, 'heatmap');
-  assert.ok(option.visualMap.max >= 0);
+  assert.ok(option.visualMap.max < 9.0, '极端层不应决定色标最大值');
+  assert.deepEqual(option.series[0].data[0].value, [0, 0, 0.1]);
 });
 
 test('逐层敏感度真值渲染为实测且可下钻到 run', () => {
@@ -67,8 +100,9 @@ test('逐层敏感度真值渲染为实测且可下钻到 run', () => {
   assert.match(html, /实测/);
   assert.doesNotMatch(html, /mock 占位/);
   const option = layerOption(real.points, false);
+  assert.equal(option.series[0].type, 'line');
   assert.equal(option.series[0].data[0].run_id, 'real-run');
-  assert.deepEqual(option.series[0].data[0].value, [0, 0, 0.2]);
+  assert.equal(option.series[0].data[0].value, 0.2);
 });
 
 test('点图下钻数据通路：选中的 run 显示完整血缘', () => {
@@ -102,4 +136,95 @@ test('血缘链沿 parent_run_id 回溯', () => {
     ['mock-rtn', 'mock-fp16']
   );
   assert.equal(lineageDetail(null), null);
+});
+
+test('Pareto y 轴换算为 GiB，tooltip 带 adapter 与 run_id', () => {
+  const option = paretoOption(mock.pareto.points);
+  assert.equal(option.yAxis.axisLabel.formatter, '{value} GiB');
+  const first = option.series[0].data[0];
+  assert.ok(first.value[1] > 1 && first.value[1] < 10);
+  assert.equal(first.adapter_name, 'prebuilt-fp16');
+  assert.equal(first.run_id, 'mock-fp16');
+  assert.ok(option.legend.top < option.grid.top, '图例不能压住绘图区');
+});
+
+test('bitwidth 用类别轴按 bit 分组，避免 0–18 空白', () => {
+  const option = bitwidthOption(mock.bitwidth.points);
+  assert.equal(option.xAxis.type, 'category');
+  assert.deepEqual(option.xAxis.data, ['4', '16']);
+  assert.ok(option.series.length >= 2);
+});
+
+test('同 adapter 同 bit 去重保留最新样本', () => {
+  const rows = [
+    { adapter_name: 'a', bits: 4, recovery: 0.1, created_at: '2026-01-01' },
+    { adapter_name: 'a', bits: 4, recovery: 0.2, created_at: '2026-01-02' },
+    { adapter_name: 'b', bits: 8, recovery: 0.9, created_at: '2026-01-01' },
+  ];
+  const { bits, series } = bitwidthGroups(rows);
+  assert.deepEqual(bits, [4, 8]);
+  const a = series.find((item) => item.adapter === 'a');
+  assert.equal(a.data[0].value, 0.2);
+});
+
+test('搜索覆盖 run_id / 模型 / adapter，空白返回全部', () => {
+  assert.deepEqual(
+    filterRuns(mockRuns, 'qwen').map((r) => r.run_id),
+    ['mock-fp16', 'mock-rtn']
+  );
+  assert.deepEqual(
+    filterRuns(mockRuns, 'RTN').map((r) => r.run_id),
+    ['mock-rtn']
+  );
+  assert.equal(filterRuns(mockRuns, '   ').length, 2);
+  assert.equal(filterRuns(mockRuns, 'no-such-run').length, 0);
+});
+
+test('排序按创建时间 / 恢复率升降序，缺恢复率的行沉底', () => {
+  const runs = [
+    ...mockRuns,
+    {
+      run_id: 'mock-quantize',
+      created_at: '2026-11-25T00:00:02.000000+00:00',
+      provenance: { model_id: 'Qwen/Qwen2.5-3B-Instruct', adapter_name: 'llmcompressor-w4a16-rtn' },
+      execution: { stage: 'quantize', status: 'succeeded' },
+    },
+  ];
+  const asc = sortRuns(runs, 'created_at', 'asc');
+  assert.deepEqual(asc.map((r) => r.run_id), ['mock-fp16', 'mock-rtn', 'mock-quantize']);
+  const desc = sortRuns(runs, 'created_at', 'desc');
+  assert.deepEqual(desc.map((r) => r.run_id), ['mock-quantize', 'mock-rtn', 'mock-fp16']);
+  const byRecovery = sortRuns(runs, 'recovery', 'desc', { 'mock-fp16': 1.0, 'mock-rtn': 0.725 });
+  assert.deepEqual(byRecovery.map((r) => r.run_id), ['mock-fp16', 'mock-rtn', 'mock-quantize']);
+  assert.deepEqual(runs.map((r) => r.run_id).slice(0, 2), ['mock-fp16', 'mock-rtn']);
+});
+
+test('搜索/筛选后图表点按可见 run 收敛，血缘仍保留全量', () => {
+  const scoped = scopeCharts(mock, new Set(['mock-rtn']));
+  assert.deepEqual(scoped.pareto.points.map((p) => p.run_id), ['mock-rtn']);
+  assert.deepEqual(scoped.bitwidth.points.map((p) => p.run_id), ['mock-rtn']);
+  assert.equal(Object.keys(scoped.lineage.by_run_id).length, 2);
+});
+
+test('空态与单点降级都有明确提示，不出现空白图', () => {
+  assert.equal(paretoOption([]), null);
+  assert.equal(bitwidthOption([]), null);
+  assert.equal(layerOption([]), null);
+  const empty = renderToStaticMarkup(
+    React.createElement(E.ParetoChart, { data: { points: [] } })
+  );
+  assert.match(empty, /data-chart-empty="pareto"/);
+  assert.match(empty, /暂无可画点/);
+  const single = renderToStaticMarkup(
+    React.createElement(E.ParetoChart, {
+      data: { points: [mock.pareto.points[0]] },
+    })
+  );
+  assert.match(single, /仅 1 个数据点/);
+});
+
+test('字节换算为 GiB 保留两位', () => {
+  assert.equal(bytesToGiB(1073741824), 1);
+  assert.equal(bytesToGiB(6183464935), 5.76);
+  assert.equal(bytesToGiB(null), null);
 });

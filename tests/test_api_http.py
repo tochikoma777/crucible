@@ -57,3 +57,15 @@ class ApiHttpTest(unittest.TestCase):
         self.assertEqual(len(body["lineage"]["by_run_id"]), len(self.client.get(
             "/runs", params={"db": M2_DB}
         ).json()["runs"]))
+
+    def test_charts_accept_stage_filter_and_expose_created_at(self) -> None:
+        response = self.client.get(
+            "/charts", params={"db": M2_DB, "stage": "evaluate"}
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        points = body["pareto"]["points"]
+        self.assertTrue(points)
+        self.assertTrue(all(point["created_at"] for point in points))
+        stages = {record["execution"]["stage"] for record in body["lineage"]["by_run_id"].values()}
+        self.assertEqual(stages, {"evaluate"})

@@ -53,7 +53,12 @@ def get_run(run_id: str, db: str | None = Query(None)) -> dict[str, Any]:
 
 
 @app.get("/charts")
-def charts(db: str | None = Query(None)) -> dict[str, Any]:
+def charts(
+    stage: str | None = Query(None),
+    status: str | None = Query(None),
+    limit: int | None = Query(None, ge=1),
+    db: str | None = Query(None),
+) -> dict[str, Any]:
     with RunStore(_db_path(db)) as store:
-        records = store.list_runs()
+        records = store.list_runs(stage=stage, status=status, limit=limit)
     return chart_payload(records)
