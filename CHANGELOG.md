@@ -1,8 +1,31 @@
 # CHANGELOG
 
-> **当前版本**：v0.10 · **对应 tag**：`v0.9.0` · **更新日期**：2026-11-29
+> **当前版本**：v0.11 · **对应 tag**：`v0.10.0` · **更新日期**：2026-11-29
 > 本文档记录每个代码 tag 交付了什么；无 tag 的文档刷新不在此计条目。
 
+
+## v0.10.0 — 2026-11-29
+
+M10 面板交互与图表可读性。第十个代码 tag；M9 结项后按负责人授权重开，不改变 L4 schema 与派生契约。
+
+**新增**
+
+- `GET /charts` 支持 `stage` / `status` / `limit`，与 `/runs` 同参；`api/contract.py` 视图点补 `created_at`，不写回 Run Record。
+- `web/` 接入筛选、按 run_id / 模型 / adapter 搜索、按创建时间或恢复率升降序；Pareto 权重改 GiB，bitwidth 按 bit 分组并去重，逐层图单 adapter 折线 / 多 adapter 5%–95% 分位热力；空态 / 单点 / mock 显式提示。
+- 卡片栅格与 375px 单列响应式、深浅主题、当前视图 JSON 导出；`web/styles.css`；README 中英嵌入真实整页截图。
+- `docs/记录/验收报告/assets/panel-m10.png`、`panel-m10-mobile.png`。
+
+**实测**
+
+- 154 unittest（系统 6 skip = 1 GPU + 4 HTTP + 1 numpy）+ 16 前端测试全绿；CPU 四阶段冒烟 4 条 Run。
+- 无头 Chromium 基于 `runs/m8-cloud/crucible.db` 真实数据（16 Run / 5 adapter / 140 逐层点）渲染：1440px 与 375px 均无横向溢出，console 无报错，JSON 导出成功。
+- 本阶段无新增量化指标；面板仍只读 `api/contract.py` JSON，mock 逐层数据继续显式标 ⚠️。
+
+**边界**
+
+- 不改 L4 `RunRecord` schema、不改 `MethodAdapter` 契约、不写回 `quality.recovery` / `scheme.bits`。
+- Playwright / Chromium / Noto CJK 仅为一次性本地截图工具，未写入项目依赖；复现需自行安装。
+- 远程推送依赖 GitHub 凭据；本 tag 先在本地生成与保留。
 
 ## v0.9.0 — 2026-11-29
 

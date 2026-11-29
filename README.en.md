@@ -1,12 +1,12 @@
 # Crucible
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.10.0-green)
 
 A local-first bench for LLM quantization experiments.
 
 Quantize, validate, evaluate and compare run in one pipeline. Each run records its recipe, environment, metrics and artifact path in a Run Record; failed runs are kept too.
 
-**M9 closed** (`v0.9.0`); the M10 UI pass is merged, targeting tag `v0.10.0`. [中文](README.md)
+**Current version**: `v0.10.0` (M10 UI pass); M9 is closed. [中文](README.md)
 
 ```mermaid
 flowchart LR

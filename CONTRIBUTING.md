@@ -1,6 +1,6 @@
 # 贡献指南
 
-> **当前版本**：v0.11 · **对应 tag**：`v0.9.0` · **更新日期**：2026-11-29
+> **当前版本**：v0.12 · **对应 tag**：`v0.10.0` · **更新日期**：2026-11-29
 > 给 Agent 的仓库规约在根目录 `CODEBUDDY.md`，本文只写人参与的路径。
 
 ## 环境
@@ -16,7 +16,7 @@
 # 冒烟：四阶段跑通并落 Run Record（零依赖）
 python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64
 
-# 全部测试（M7 实测 153 个，系统 python 默认 skip 5 = 1 GPU + 3 HTTP + 1 numpy）
+# 全部测试（M10 实测 154 个，系统 python 默认 skip 6 = 1 GPU + 4 HTTP + 1 numpy）
 python3 -m unittest discover -s tests -t . -v
 
 # 单个测试

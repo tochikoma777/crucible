@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.15 · **对应 tag**：`v0.9.0`（代码）· **当前阶段**：M10 UI 完善（卡已落盘、未开工，目标 tag `v0.10.0`）· **生成日期**：2026-11-29
+> **当前版本**：v1.16 · **对应 tag**：`v0.10.0` · **当前阶段**：阶段十三结项后维护（挂起，不自动开工）· **生成日期**：2026-11-29
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -13,7 +13,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 **开工入口 🔒**：每次 clear/init 后的新会话，负责人**只需输入 `/start`**（自定义命令，`.codebuddy/commands/start.md`），我会自动读 `docs/状态.md` → 本文件 → 当前任务卡并开工，**无需额外提示词**。若本文件被 `/init` 重新生成导致规约丢失，按 `docs/状态.md` 与 `docs/执行手册.md` 重建关键规约。**不得凭记忆假设任何状态**；文档与记忆冲突时以文档为准。
 
-**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）+ M6（多 seed / 第二数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）+ M8（7B 云端白盒评测）已完成；M9 结项体检后于 2026-11-29 重开 M10 UI 完善（未开工）。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**已裁决不做**：vLLM 专用 kernel、GGUF 产物自实现量化、逐层 FP16↔量化重建误差、覆盖率采集；逐层敏感度目前只有 baseline-free 代理真值（M7 已建，面板读真值、mock 仅回退标 ⚠️）。**不得编造命令或实测数据**。
+**首版局限**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema）+ M6（多 seed / 第二数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）+ M8（7B 云端白盒评测）已完成；M9 结项体检；M10 面板交互与真实截图已交付 `v0.10.0`。M2 结论：GPTQ 恢复率 0.943（g128）/ 0.958（g64），M1 的 0.725 是 RTN 方法下限。M4 实测：AWQ 恢复率 0.9219（W4A16_ASYM 两步配方，同协议），未改善 GPTQ；插件可一文件接入。**已裁决不做**：vLLM 专用 kernel、GGUF 产物自实现量化、逐层 FP16↔量化重建误差、覆盖率采集；逐层敏感度目前只有 baseline-free 代理真值（M7 已建，面板读真值、mock 仅回退标 ⚠️）。**不得编造命令或实测数据**。
 
 **协作模式 🔒（负责人 2026-11-22 重新裁定）**：
 - **负责人（人）**：唯一决策者；只做关键决策、审核输出。
@@ -57,8 +57,8 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | CPU 四阶段冒烟 | `python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64`（另有 `--bits` / `--db` 可调） |
 | 查冒烟记录条数 | `python3 -c "from core.store import RunStore; print(RunStore('runs/smoke/crucible.db').count())"` |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install`（Node ≥ 18） |
-| 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000`；端点 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库 `CRUCIBLE_DB=<db>` 或 `?db=<db>`，**默认库 `runs/m2-methods/crucible.db`**（裸启即读 M2 数据）；`/runs` 另支持 `stage` / `status` / `limit` 过滤 |
-| 前端组件测试 | `cd web && npm test`（7 项；React SSR + 分组 / 下钻通路 / visualMap 回归 + 逐层真值渲染 / 回退） |
+| 启动面板 API | `.venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000`；端点 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库 `CRUCIBLE_DB=<db>` 或 `?db=<db>`，**默认库 `runs/m2-methods/crucible.db`**（裸启即读 M2 数据）；`/runs` 与 `/charts` 均支持 `stage` / `status` / `limit` 过滤 |
+| 前端组件测试 | `cd web && npm test`（16 项；React SSR + 分组 / 下钻通路 / visualMap 回归 + 逐层真值渲染 / 回退 + 筛选 / 排序 / 搜索 / GiB / 空态） |
 | 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html`（跨域时页面用 `window.CRUCIBLE_API` 指向 API） |
 
 `-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。联网下载模型 / 数据集的命令在本机（WSL2）需加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`，否则 HF Hub 可能超时或 xet 报错；这是本机网络依赖，非通用必需。
@@ -84,7 +84,7 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `backends/gguf_llamacpp.py` `eval/llamacpp_engine.py` `eval/gguf_worker.py` `eval/gguf_eval.py` `ci/m5_gguf.py` `ci/community_results.py` | M5 已实现：GGUF 黑盒接入（llama.cpp）与社区结果 schema；社区结果是外部对照层，不写回 RunStore |
 | `backends/llmcompressor.py` `ci/m2_methods.py` `eval/worker.py` `eval/harness.py` `api/report.py` `tests/test_dispersion.py` | M6 已实现：按 seed 显式打乱校准集使 seed 真正生效；第二数据集 CLI 与 worker 同口径；`build_dispersion` 派生视图；不改 L4 schema 与 `MethodAdapter` 契约 |
 | `eval/harness.py` `api/contract.py` `web/src/charts.js` `tests/test_harness.py` | M7 已实现：evaluate 采 `output_hidden_states` 逐层相对变化写入 `metrics.diagnostic.layer_error`；契约派生真值点、mock 仅回退；不改 L4 schema 与 `MethodAdapter` 契约 |
-| `web/` + `web/tests/charts.test.js`（M10，现行） | 未开工。计划接入 `/runs?stage=&status=&limit=`、搜索 / 排序 / 响应式 / 图表可读性；保持零构建 UMD + ESM，不改 L4 schema 与 `api/contract.py` 派生语义；真实截图落 `docs/记录/验收报告/assets/` |
+| `web/` + `web/tests/charts.test.js`（M10，已交付 `v0.10.0`） | 筛选 / 搜索 / 排序、Pareto GiB、bitwidth 分组、逐层单折线 / 多热力、响应式、深浅主题、当前视图 JSON 导出；保持零构建 UMD + ESM，不改 L4 schema 与 `api/contract.py` 派生语义；真实截图在 `docs/记录/验收报告/assets/` |
 | `scripts/m8_cloud.sh` | M8 云端编排（env / run / fetch）；凭据只读 `M8_*` 环境变量，不入库；不设 `HF_HUB_OFFLINE`，需调用方前置 |
 | `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
@@ -188,8 +188,8 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 
 | 项 | 值 |
 |---|---|
-| 代码 tag | `v0.9.0`（M8，2026-11-29，代码提交 `d945200`）；`v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
-| 当前阶段 | M10 UI 完善（阶段十二），卡已落盘未开工；目标 tag `v0.10.0`；M9 已结项，M8 不再是最终代码里程碑 |
-| 测试状态 | 153 个 unittest（其中 `tests/test_harness.py` 3、`tests/test_api.py` 6、`tests/test_api_http.py` 3；系统 python 5 skip = 1 GPU + 3 HTTP + 1 numpy；云端 8 skip；GPU 开关实测 1 通过）；前端 `npm test` 7/7；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
-| Agent 验收报告原文 | M1–M9 八段报告 + `结项总览.md` 已归档到 `docs/记录/验收报告/`；M0 未归档 ⚠️；M10 未开工 |
-| 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§13（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层 / M8 云端 7B），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 组内极差小、FP16 基线不随 seed 变；M7 逐层真值已采；M8 24 GiB 云 GPU 上 7B FP16 / RTN / GPTQ / AWQ / GPTQ-g64 均成功、3B 无 offload 对照已补，M5 的 7B RTN ⚠️ 确认为本机 8 GiB 限制；逐层 FP16↔量化重建误差已裁决不做（⚠️ 未采集） |
+| 代码 tag | `v0.10.0`（M10，2026-11-29，代码提交 `2813139`）；`v0.9.0`（M8，2026-11-29，代码提交 `d945200`）；`v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
+| 当前阶段 | 阶段十二 M10 已交付 `v0.10.0`；阶段十三结项后维护卡挂起，`/start` 读到后停下等指派，不自动开工 |
+| 测试状态 | 154 个 unittest（其中 `tests/test_harness.py` 3、`tests/test_api.py` 6、`tests/test_api_http.py` 4；系统 python 6 skip = 1 GPU + 4 HTTP + 1 numpy；云端 8 skip；GPU 开关实测 1 通过）；前端 `npm test` 16/16；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
+| Agent 验收报告原文 | M1–M10 八段报告 + `结项总览.md` 已归档到 `docs/记录/验收报告/`；M0 未归档 ⚠️；M10 报告随 `v0.10.0` 收尾归档 |
+| 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§13（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层 / M8 云端 7B），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 组内极差小、FP16 基线不随 seed 变；M7 逐层真值已采；M8 24 GiB 云 GPU 上 7B FP16 / RTN / GPTQ / AWQ / GPTQ-g64 均成功、3B 无 offload 对照已补，M5 的 7B RTN ⚠️ 确认为本机 8 GiB 限制；M10 无新增量化指标，面板截图基于 m8-cloud 真实库（16 Run / 5 adapter / 140 逐层点）；逐层 FP16↔量化重建误差已裁决不做（⚠️ 未采集） |

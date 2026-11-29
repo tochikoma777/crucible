@@ -1,12 +1,12 @@
 # Crucible
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.10.0-green)
 
 本地跑 LLM 量化实验的实验台。
 
 量化、验证、评测、对比走同一条流水线。每次运行的配方、环境、指标和产物路径写进 Run Record，失败的运行也留着。
 
-**M9 已结项**（`v0.9.0`）；M10 UI 完善已合入，目标 tag `v0.10.0`。[English](README.en.md)
+**当前版本**：`v0.10.0`（M10 UI 完善）；M9 已结项。[English](README.en.md)
 
 ```mermaid
 flowchart LR
