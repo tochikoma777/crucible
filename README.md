@@ -92,6 +92,18 @@ cd web && python3 -m http.server 8080
 
 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；用 `CRUCIBLE_DB=<db>` 选库，默认 `runs/m2-methods/crucible.db`。四类图：Pareto、bitwidth、逐层敏感度、Run 血缘。前端只读 `api/contract.py` 的 JSON，不读 SQLite 原始表。
 
+下面是面板中三类图表的真实渲染（由 `web/src/charts.js` 的 option 构造器对真实 Run 数据做 ECharts SSR 生成，非手绘示意）：
+
+| Pareto 前沿 · M2 真实数据 | bitwidth 曲线 · M2 真实数据 |
+|---|---|
+| ![Pareto 前沿](docs/记录/验收报告/assets/pareto.svg) | ![bitwidth 曲线](docs/记录/验收报告/assets/bitwidth.svg) |
+
+| 逐层敏感度热力 · M7 真值（36 层） |
+|---|
+| ![逐层敏感度热力](docs/记录/验收报告/assets/layer-sensitivity.svg) |
+
+点任意数据点会下钻到该次 Run 的完整血缘（recipe、环境、校准集、seed、指标、产物路径）。第四类「Run 血缘」以详情面板呈现，可下钻但当前只读，不做编辑。
+
 ## 加一个方法
 
 复制 `ci/plugin_template/example_adapter.py`，改名 adapter、RECIPE、KIND，配一个冒烟测试即可。外部结果用 `crucible-community-result/1` 交换，校验器是纯 stdlib，不写回 RunStore。
@@ -120,6 +132,8 @@ cd web && python3 -m http.server 8080
 ## 边界
 
 3B 与 7B 不混算；CPU 与 GPU 效率分列，不进同一张 Pareto 图；单次结果不写成普遍结论。已裁决不做：vLLM kernel、GGUF 量化生产、逐层 FP16 重建误差、覆盖率采集。M0 验收报告未归档。
+
+面板目前是首版：四类图与下钻可用，但还没有筛选、排序、搜索、主题切换、响应式布局，也没有界面内的报告导出（导出走 `api/report.py` CLI）。按 2026-11-22 的既定裁决，主要功能完成后要补充好用的人机交互界面；这部分尚未开发，不是已交付功能。
 
 ## 文档
 
