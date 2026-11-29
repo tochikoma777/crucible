@@ -134,7 +134,7 @@ python3 -m http.server 8080
 ```
 
 - Endpoints: `GET /runs`, `GET /runs/{run_id}`, `GET /charts`. Select a database with `CRUCIBLE_DB=<db>` or `?db=<db>` (default `runs/m2-methods/crucible.db`).
-- Four charts: Pareto (`recovery` x `weight_bytes`, grouped by `execution.backend`), bitwidth (`bits` x `recovery`), per-layer sensitivity heatmap (**placeholder with mock data**, no ground truth collected yet), run lineage (drill down from a point to one run's full chain).
+- Four charts: Pareto (`recovery` x `weight_bytes`, grouped by `execution.backend`), bitwidth (`bits` x `recovery`), per-layer sensitivity heatmap (reads real `layer_error` values since M7, drills down to the run; falls back to mock only when no ground truth exists, flagged ⚠️), run lineage (drill down from a point to one run's full chain).
 - `recovery` is derived from real PPL by `eval/recovery.py`; `bits` is derived from `adapter_name`. Neither is a stored Run Record field and `api/` never writes them back to the schema.
 
 ### M4: extension and CI
@@ -291,5 +291,6 @@ vLLM-specific kernels, GGUF quantization *production* (GGUF enters only as a use
 - System spec: `docs/设计方案.md`
 - Process, red lines, definition of done: `docs/执行手册.md`
 - Current state: `docs/状态.md`
+- Closeout report: [docs/记录/验收报告/结项总览.md](docs/记录/验收报告/结项总览.md)
 - Contributing: `CONTRIBUTING.md`
 - License: Apache-2.0 (see `LICENSE`)

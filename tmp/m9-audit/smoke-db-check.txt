@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import sqlite3; c=sqlite3.connect('tmp/m9-audit/smoke/crucible.db'); print('tables:', [r[0] for r in c.execute("select name from sqlite_master where type='table'")]); print('runs:', c.execute('select count(*) from runs').fetchone()[0]); print('stages:', [tuple(r) for r in c.execute('select stage,status,count(*) from runs group by stage,status order by stage')]); print('artifacts:', [tuple(r) for r in c.execute('select artifact_uri,artifact_sha256 from runs where artifact_uri is not null')])
+                                                                                                                                                                                                                                                                                                                                                                                                                        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such column: artifact_uri
+tables: ['runs']
+runs: 4
+stages: [('compare', 'succeeded', 1), ('evaluate', 'succeeded', 1), ('quantize', 'succeeded', 1), ('validate', 'succeeded', 1)]

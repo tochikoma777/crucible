@@ -1,0 +1,10 @@
+M8-7B evaluate succeeded runs: 5
+   prebuilt-fp16 9.481524637292138
+   llmcompressor-w4a16-gptq-g64 9.871410069688107
+   llmcompressor-w4a16-awq 9.897297761544367
+   llmcompressor-w4a16-gptq 9.930330555072054
+   llmcompressor-w4a16-rtn 10.224154240447627
+M8-3B evaluate succeeded runs: 3
+   prebuilt-fp16 11.132797265547287
+   llmcompressor-w4a16-gptq 11.685955035686716
+   llmcompressor-w4a16-rtn 15.356430674045479

@@ -1,0 +1,49 @@
+
+> crucible-panel-web@0.4.0 test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: 四类图用 mock 数据可渲染（组件级）
+ok 1 - 四类图用 mock 数据可渲染（组件级）
+  ---
+  duration_ms: 5.527523
+  ...
+# Subtest: 逐层敏感度 mock 必须显式标记，不能冒充实测
+ok 2 - 逐层敏感度 mock 必须显式标记，不能冒充实测
+  ---
+  duration_ms: 0.417268
+  ...
+# Subtest: 逐层热力 option 必须带 visualMap（ECharts 硬性要求）
+ok 3 - 逐层热力 option 必须带 visualMap（ECharts 硬性要求）
+  ---
+  duration_ms: 0.138486
+  ...
+# Subtest: 逐层敏感度真值渲染为实测且可下钻到 run
+ok 4 - 逐层敏感度真值渲染为实测且可下钻到 run
+  ---
+  duration_ms: 0.993454
+  ...
+# Subtest: 点图下钻数据通路：选中的 run 显示完整血缘
+ok 5 - 点图下钻数据通路：选中的 run 显示完整血缘
+  ---
+  duration_ms: 0.483269
+  ...
+# Subtest: Pareto 按 backend 分组，CPU/GPU 不混在一组
+ok 6 - Pareto 按 backend 分组，CPU/GPU 不混在一组
+  ---
+  duration_ms: 0.144168
+  ...
+# Subtest: 血缘链沿 parent_run_id 回溯
+ok 7 - 血缘链沿 parent_run_id 回溯
+  ---
+  duration_ms: 0.158928
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 146.390317

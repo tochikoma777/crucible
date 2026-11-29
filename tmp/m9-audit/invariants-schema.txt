@@ -1,0 +1,7 @@
+schema unknown-key: OK 拒绝 -> SchemaError
+metrics unknown-key: FAIL (未拒绝)
+canonical_json 幂等: OK
+真实记录 quality.recovery 存储字段: False
+真实记录含 scheme 字段: False
+metrics 层 unknown-key (score): OK 拒绝 -> SchemaError
+quality 内部开放 dict（设计）: recovery 可存 -> 是否存储: False

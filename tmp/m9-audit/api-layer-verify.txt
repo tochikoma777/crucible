@@ -1,0 +1,4 @@
+mock: False warning: None
+真值点数: 36
+sample keys: ['run_id', 'adapter_name', 'layer', 'group', 'error']
+sample: {"run_id": "7e03c6c47c05876c74cb0743", "adapter_name": "llmcompressor-w4a16-gptq", "layer": "L1", "group": "llmcompressor-w4a16-gptq", "error": 19.305201}

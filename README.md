@@ -2,7 +2,7 @@
 
 本地优先的 LLM 量化实验台。回答一个问题：一个量化方案比基线好吗、为什么、别人能不能原样重跑。
 
-> **当前版本**：v0.9.0（M8 7B 云端白盒评测）· **对应 tag**：`v0.9.0`
+> **当前版本**：v0.9.1（M9 结项定稿；npm test 7/7、结项总结报告链接）· **对应 tag**：`v0.9.0`
 > **状态**：M0 骨架 + M1（RTN）+ M2（FP16 / RTN / GPTQ 矩阵）+ M3 面板首版 + M4 扩展与 CI（AWQ、插件模板、PR 门禁、报告导出）+ M5（7B 正式评测、GGUF 黑盒接入、社区结果 schema、英文 README）+ M6（3 seed × 2 数据集离散度、seed 生效、派生视图）+ M7（逐层敏感度真值采集与面板消费）+ M8（7B 云端白盒矩阵、3B 无 offload 对照）；质量结论仅限实测，见下文。
 > **English**：[README.en.md](README.en.md)（英文版不产生新结论，本文为权威）。
 
@@ -133,7 +133,7 @@ python3 -m http.server 8080
 - 端点：`GET /runs`、`GET /runs/{run_id}`、`GET /charts`；选库用 `CRUCIBLE_DB=<db>` 或 `?db=<db>`（默认 `runs/m2-methods/crucible.db`）。
 - 四类图：Pareto（`recovery` × `weight_bytes`，按 `execution.backend` 分组）、bitwidth（`bits` × `recovery`）、逐层敏感度热力（M7 起读真值，无真值时回退 mock 并标 ⚠️）、Run 血缘（点图下钻到单次 Run 全链路）。
 - 契约说明：`recovery` 由 `eval/recovery.py` 从真实 PPL 派生，`bits` 从 `adapter_name` 派生；两者都不是 Run Record 存储字段，`api/` 不写回 schema。
-- 实测：API 读 M2 库 `/runs` 200（11 条）、`/charts` 200（4 点），恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`；真实数据渲染 SVG 通过；`cd web && npm test` 6/6。
+- 实测：API 读 M2 库 `/runs` 200（11 条）、`/charts` 200（4 点），恢复率 `[1.0, 0.7250, 0.9432, 0.9575]`；真实数据渲染 SVG 通过；`cd web && npm test` 7/7。
 
 ## M4 扩展与 CI（本机实测）
 
@@ -252,5 +252,6 @@ vLLM 专用 kernel、GGUF 量化生产（本项目只做产物黑盒接入）；
 - 系统规格：`docs/设计方案.md`
 - 流程、红线、DoD：`docs/执行手册.md`
 - 当前进度：`docs/状态.md`
+- 结项总结报告：[docs/记录/验收报告/结项总览.md](docs/记录/验收报告/结项总览.md)
 - 贡献方式：`CONTRIBUTING.md`
 - 许可证：Apache-2.0（见 `LICENSE`）

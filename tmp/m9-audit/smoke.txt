@@ -1,0 +1,216 @@
+{
+  "comparison": {
+    "backends": [
+      "custom"
+    ],
+    "baseline_run_id": null,
+    "rows": [
+      {
+        "adapter_name": "tiny-random-int4-wiring",
+        "backend": "custom",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "model_id": "tiny-random",
+        "quality": {},
+        "recovery": {},
+        "run_id": "5fee353a732c99734c14bf56",
+        "stage": "quantize",
+        "status": "succeeded",
+        "visibility": "whitebox",
+        "weight_bytes": null
+      },
+      {
+        "adapter_name": "tiny-random-int4-wiring",
+        "backend": "custom",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "model_id": "tiny-random",
+        "quality": {},
+        "recovery": {},
+        "run_id": "64268fbbb7fc4ca24800a39c",
+        "stage": "validate",
+        "status": "succeeded",
+        "visibility": "whitebox",
+        "weight_bytes": null
+      },
+      {
+        "adapter_name": "tiny-random-int4-wiring",
+        "backend": "custom",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "model_id": "tiny-random",
+        "quality": {},
+        "recovery": {},
+        "run_id": "92fee43a8c061e4058085580",
+        "stage": "evaluate",
+        "status": "succeeded",
+        "visibility": "whitebox",
+        "weight_bytes": 315
+      }
+    ],
+    "run_ids": [
+      "5fee353a732c99734c14bf56",
+      "64268fbbb7fc4ca24800a39c",
+      "92fee43a8c061e4058085580"
+    ]
+  },
+  "records": [
+    {
+      "artifacts": [
+        {
+          "artifact_format": "json",
+          "artifact_kind": "file",
+          "artifact_sha256": "55500e2d9cdd300f8f1e0960dad4e2644e1d0eddab2a4b8e7b2c96e753287557",
+          "artifact_uri": "file:///home/tachikoma/projects/crucible/tmp/m9-audit/smoke/artifacts/55500e2d9cdd300f8f1e0960dad4e2644e1d0eddab2a4b8e7b2c96e753287557.json",
+          "retain_policy": "keep",
+          "size_bytes": 315
+        }
+      ],
+      "created_at": "2026-11-29T02:47:28.387203+00:00",
+      "execution": {
+        "backend": "custom",
+        "finished_at": "2026-11-29T02:47:28.391163+00:00",
+        "stage": "quantize",
+        "started_at": "2026-11-29T02:47:28.387203+00:00",
+        "status": "succeeded"
+      },
+      "metrics": {
+        "diagnostic": {
+          "artifact": {
+            "content_addressed": true,
+            "format": "json",
+            "kind": "file"
+          }
+        },
+        "efficiency": {
+          "elapsed_seconds": 0.004
+        },
+        "quality": {}
+      },
+      "parent_run_id": null,
+      "provenance": {
+        "adapter_name": "tiny-random-int4-wiring",
+        "adapter_version": "0.1.0",
+        "calibration_manifest": "synthetic://tiny",
+        "code_commit": "4aa018be01f7f27c38301943dfc9520a84a36492",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "env_digest": "405c98bcd51de128bb20a2640f44808726323a68a73a18631363ce560990096f",
+        "model_id": "tiny-random",
+        "model_revision": "local-seed-7",
+        "recipe_hash": "4b63159cf8037b044135928374f04f3310081cf987406f21ca70b7844c919c0d",
+        "seed": 7,
+        "visibility": "whitebox"
+      },
+      "run_id": "5fee353a732c99734c14bf56"
+    },
+    {
+      "artifacts": [],
+      "created_at": "2026-11-29T02:47:28.394949+00:00",
+      "execution": {
+        "backend": "custom",
+        "finished_at": "2026-11-29T02:47:28.395125+00:00",
+        "stage": "validate",
+        "started_at": "2026-11-29T02:47:28.394949+00:00",
+        "status": "succeeded"
+      },
+      "metrics": {
+        "diagnostic": {
+          "validate": {
+            "format_supported": true,
+            "readable": true,
+            "sha256_match": true,
+            "size_match": true
+          }
+        },
+        "efficiency": {},
+        "quality": {}
+      },
+      "parent_run_id": "5fee353a732c99734c14bf56",
+      "provenance": {
+        "adapter_name": "tiny-random-int4-wiring",
+        "adapter_version": "0.1.0",
+        "calibration_manifest": "synthetic://tiny",
+        "code_commit": "4aa018be01f7f27c38301943dfc9520a84a36492",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "env_digest": "405c98bcd51de128bb20a2640f44808726323a68a73a18631363ce560990096f",
+        "model_id": "tiny-random",
+        "model_revision": "local-seed-7",
+        "recipe_hash": "4b63159cf8037b044135928374f04f3310081cf987406f21ca70b7844c919c0d",
+        "seed": 7,
+        "visibility": "whitebox"
+      },
+      "run_id": "64268fbbb7fc4ca24800a39c"
+    },
+    {
+      "artifacts": [],
+      "created_at": "2026-11-29T02:47:28.402964+00:00",
+      "execution": {
+        "backend": "custom",
+        "finished_at": "2026-11-29T02:47:28.403047+00:00",
+        "stage": "evaluate",
+        "started_at": "2026-11-29T02:47:28.402964+00:00",
+        "status": "succeeded"
+      },
+      "metrics": {
+        "diagnostic": {
+          "wiring": {
+            "adapter": "tiny-random-int4-wiring",
+            "artifact_kind": "file",
+            "artifact_sha256": "55500e2d9cdd300f8f1e0960dad4e2644e1d0eddab2a4b8e7b2c96e753287557"
+          }
+        },
+        "efficiency": {
+          "evaluate_seconds": 0.0,
+          "weight_bytes": 315
+        },
+        "quality": {}
+      },
+      "parent_run_id": "64268fbbb7fc4ca24800a39c",
+      "provenance": {
+        "adapter_name": "tiny-random-int4-wiring",
+        "adapter_version": "0.1.0",
+        "calibration_manifest": "synthetic://tiny",
+        "code_commit": "4aa018be01f7f27c38301943dfc9520a84a36492",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "env_digest": "405c98bcd51de128bb20a2640f44808726323a68a73a18631363ce560990096f",
+        "model_id": "tiny-random",
+        "model_revision": "local-seed-7",
+        "recipe_hash": "4b63159cf8037b044135928374f04f3310081cf987406f21ca70b7844c919c0d",
+        "seed": 7,
+        "visibility": "whitebox"
+      },
+      "run_id": "92fee43a8c061e4058085580"
+    },
+    {
+      "artifacts": [],
+      "created_at": "2026-11-29T02:47:28.409476+00:00",
+      "execution": {
+        "backend": "custom",
+        "finished_at": "2026-11-29T02:47:28.409873+00:00",
+        "stage": "compare",
+        "started_at": "2026-11-29T02:47:28.409476+00:00",
+        "status": "succeeded"
+      },
+      "metrics": {
+        "diagnostic": {
+          "baseline_run_id": null,
+          "runs_compared": 3
+        },
+        "efficiency": {},
+        "quality": {}
+      },
+      "parent_run_id": "92fee43a8c061e4058085580",
+      "provenance": {
+        "adapter_name": "tiny-random-int4-wiring",
+        "adapter_version": "0.1.0",
+        "calibration_manifest": "synthetic://tiny",
+        "code_commit": "4aa018be01f7f27c38301943dfc9520a84a36492",
+        "config_hash": "a891ecd18714bb959789beedd9ebc78c3929fa1d5a91de8eb14ab654f667bf5c",
+        "env_digest": "405c98bcd51de128bb20a2640f44808726323a68a73a18631363ce560990096f",
+        "model_id": "tiny-random",
+        "model_revision": "local-seed-7",
+        "recipe_hash": "4b63159cf8037b044135928374f04f3310081cf987406f21ca70b7844c919c0d",
+        "seed": 7,
+        "visibility": "whitebox"
+      },
+      "run_id": "dd2bea6767d969ddd23f6e08"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+[gate] matrix=tests/fixtures/recovery_matrix.json threshold=unset
+[gate] PASS baseline run=fixture-baseline
+[gate] PASS run=fixture-rtn-g128 adapter=llmcompressor-w4a16-rtn recovery_ppl=0.725
+[gate] PASS run=fixture-gptq-g128 adapter=llmcompressor-w4a16-gptq recovery_ppl=0.9432
+[gate] PASS run=fixture-gptq-g64 adapter=llmcompressor-w4a16-gptq-g64 recovery_ppl=0.9575
+[gate] 4 row(s) OK

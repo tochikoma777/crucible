@@ -1,0 +1,3 @@
+全部 Run 数: 193 failed: 13 interrupted: 0
+社区结果 fixture 是否进 RunStore: 抽查 community_result.json 的 run 前缀
+run_id 含 community 的记录数: 0

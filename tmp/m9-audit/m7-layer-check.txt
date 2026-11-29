@@ -1,0 +1,6 @@
+run_id: 7e03c6c47c05876c74cb0743
+PPL: 11.627836024353915
+层数: 7
+sample: {'aggregation': 'mean_over_tokens_then_windows', 'baseline_free': True, 'layers': [{'error': 19.305201, 'layer': 1}, {'error': 0.531841, 'layer': 2}, {'error': 0.359685, 'layer': 3}, {'error': 0.33850
+layer_error 层数: 36 aggregation: mean_over_tokens_then_windows baseline_free: True
+error 范围: 0.264659 - 19.305201

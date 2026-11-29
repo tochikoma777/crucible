@@ -1,0 +1,170 @@
+test_bits_are_derived_not_stored (tests.test_api.ApiContractTest.test_bits_are_derived_not_stored) ... ok
+test_chart_recovery_matches_m2_matrix (tests.test_api.ApiContractTest.test_chart_recovery_matches_m2_matrix) ... ok
+test_layer_error_is_flagged_as_mock (tests.test_api.ApiContractTest.test_layer_error_is_flagged_as_mock) ... ok
+test_runs_payload_round_trips_through_l4_schema (tests.test_api.ApiContractTest.test_runs_payload_round_trips_through_l4_schema) ... ok
+test_mock_fallback_when_no_real_diagnostic (tests.test_api.LayerErrorContractTest.test_mock_fallback_when_no_real_diagnostic) ... ok
+test_real_layer_error_derives_points_and_clears_mock (tests.test_api.LayerErrorContractTest.test_real_layer_error_derives_points_and_clears_mock) ... ok
+test_charts_use_real_m2_records_and_flag_mock (tests.test_api_http.ApiHttpTest.test_charts_use_real_m2_records_and_flag_mock) ... skipped '需要 fastapi/httpx：.venv/bin/pip install -r requirements-web.txt'
+test_get_run_and_missing_run (tests.test_api_http.ApiHttpTest.test_get_run_and_missing_run) ... skipped '需要 fastapi/httpx：.venv/bin/pip install -r requirements-web.txt'
+test_list_runs_returns_valid_run_records (tests.test_api_http.ApiHttpTest.test_list_runs_returns_valid_run_records) ... skipped '需要 fastapi/httpx：.venv/bin/pip install -r requirements-web.txt'
+test_cli_fails_with_exit_code_1_on_bad_result (tests.test_community_results.CommunityResultCliTest.test_cli_fails_with_exit_code_1_on_bad_result) ... ok
+test_cli_reports_ok_with_derived_recovery (tests.test_community_results.CommunityResultCliTest.test_cli_reports_ok_with_derived_recovery) ... ok
+test_module_never_touches_the_run_store (tests.test_community_results.CommunityResultCompareTest.test_module_never_touches_the_run_store) ... ok
+test_protocol_mismatches_lists_only_differing_fields (tests.test_community_results.CommunityResultCompareTest.test_protocol_mismatches_lists_only_differing_fields) ... ok
+test_recovery_is_derived_not_submitted (tests.test_community_results.CommunityResultCompareTest.test_recovery_is_derived_not_submitted) ... ok
+test_committed_fixture_is_the_real_m2_gptq_run (tests.test_community_results.CommunityResultValidateTest.test_committed_fixture_is_the_real_m2_gptq_run) ... ok
+test_optional_sections_may_be_absent (tests.test_community_results.CommunityResultValidateTest.test_optional_sections_may_be_absent) ... ok
+test_rejects_bad_artifact_digest_and_format (tests.test_community_results.CommunityResultValidateTest.test_rejects_bad_artifact_digest_and_format) ... ok
+test_rejects_empty_required_text (tests.test_community_results.CommunityResultValidateTest.test_rejects_empty_required_text) ... ok
+test_rejects_floating_dataset_revision (tests.test_community_results.CommunityResultValidateTest.test_rejects_floating_dataset_revision) ... ok
+test_rejects_floating_model_revision (tests.test_community_results.CommunityResultValidateTest.test_rejects_floating_model_revision) ... ok
+test_rejects_negative_optional_metric (tests.test_community_results.CommunityResultValidateTest.test_rejects_negative_optional_metric) ... ok
+test_rejects_non_finite_json_text (tests.test_community_results.CommunityResultValidateTest.test_rejects_non_finite_json_text) ... ok
+test_rejects_non_finite_or_non_positive_ppl (tests.test_community_results.CommunityResultValidateTest.test_rejects_non_finite_or_non_positive_ppl) ... ok
+test_rejects_non_positive_protocol_counts (tests.test_community_results.CommunityResultValidateTest.test_rejects_non_positive_protocol_counts) ... ok
+test_rejects_unknown_keys_at_every_level (tests.test_community_results.CommunityResultValidateTest.test_rejects_unknown_keys_at_every_level) ... ok
+test_rejects_visibility_outside_the_contract (tests.test_community_results.CommunityResultValidateTest.test_rejects_visibility_outside_the_contract) ... ok
+test_rejects_wrong_schema_id (tests.test_community_results.CommunityResultValidateTest.test_rejects_wrong_schema_id) ... ok
+test_validation_returns_the_callers_data_untouched (tests.test_community_results.CommunityResultValidateTest.test_validation_returns_the_callers_data_untouched) ... ok
+test_build_report_without_dispersion_root_keeps_schema_closed (tests.test_dispersion.DispersionViewTest.test_build_report_without_dispersion_root_keeps_schema_closed) ... ok
+test_different_datasets_stay_in_separate_groups (tests.test_dispersion.DispersionViewTest.test_different_datasets_stay_in_separate_groups) ... ok
+test_groups_same_dataset_and_computes_spread (tests.test_dispersion.DispersionViewTest.test_groups_same_dataset_and_computes_spread) ... ok
+test_render_markdown_includes_dispersion_note (tests.test_dispersion.DispersionViewTest.test_render_markdown_includes_dispersion_note) ... ok
+test_seed_changes_config_hash (tests.test_dispersion.DispersionViewTest.test_seed_changes_config_hash) ... ok
+test_single_run_group_is_omitted_and_bad_json_skipped (tests.test_dispersion.DispersionViewTest.test_single_run_group_is_omitted_and_bad_json_skipped) ... ok
+test_default_recipe_has_no_shuffle_field (tests.test_dispersion.M6SeedSwitchTest.test_default_recipe_has_no_shuffle_field) ... ok
+test_switch_adds_shuffle_field (tests.test_dispersion.M6SeedSwitchTest.test_switch_adds_shuffle_field) ... ok
+test_switch_changes_config_hash (tests.test_dispersion.M6SeedSwitchTest.test_switch_changes_config_hash) ... ok
+test_counts_and_durations_are_not_scores (tests.test_eval.RecoveryTest.test_counts_and_durations_are_not_scores) ... ok
+test_higher_is_better_accuracy_uses_candidate_over_baseline (tests.test_eval.RecoveryTest.test_higher_is_better_accuracy_uses_candidate_over_baseline) ... ok
+test_identical_scores_recover_to_one (tests.test_eval.RecoveryTest.test_identical_scores_recover_to_one) ... ok
+test_lower_is_better_ppl_uses_baseline_over_candidate (tests.test_eval.RecoveryTest.test_lower_is_better_ppl_uses_baseline_over_candidate) ... ok
+test_metric_name_sets_direction (tests.test_eval.RecoveryTest.test_metric_name_sets_direction) ... ok
+test_recovery_for_quality_only_uses_shared_numeric_keys (tests.test_eval.RecoveryTest.test_recovery_for_quality_only_uses_shared_numeric_keys) ... ok
+test_zero_and_non_numeric_are_not_computable (tests.test_eval.RecoveryTest.test_zero_and_non_numeric_are_not_computable) ... ok
+test_baseline_is_copied_with_the_same_run_id_and_payload (tests.test_gguf_llamacpp.BaselineImportTest.test_baseline_is_copied_with_the_same_run_id_and_payload) ... ok
+test_mismatched_base_model_or_bad_stage_is_refused (tests.test_gguf_llamacpp.BaselineImportTest.test_mismatched_base_model_or_bad_stage_is_refused) ... ok
+test_protocol_mismatches_lists_only_differences (tests.test_gguf_llamacpp.BaselineImportTest.test_protocol_mismatches_lists_only_differences) ... ok
+test_missing_library_is_a_clear_error (tests.test_gguf_llamacpp.EngineLayoutTest.test_missing_library_is_a_clear_error) ... ok
+test_pinned_abi_sizes (tests.test_gguf_llamacpp.EngineLayoutTest.test_pinned_abi_sizes) ... ok
+test_poke_writes_at_the_pinned_offset (tests.test_gguf_llamacpp.EngineLayoutTest.test_poke_writes_at_the_pinned_offset) ... ok
+test_window_nll_matches_hand_computed_softmax (tests.test_gguf_llamacpp.EngineLayoutTest.test_window_nll_matches_hand_computed_softmax) ... skipped 'numpy not installed'
+test_adapter_satisfies_the_contract_and_never_produces (tests.test_gguf_llamacpp.GgufAdapterTest.test_adapter_satisfies_the_contract_and_never_produces) ... ok
+test_cpu_runs_get_their_own_backend_id (tests.test_gguf_llamacpp.GgufAdapterTest.test_cpu_runs_get_their_own_backend_id) ... ok
+test_quantize_stage_refuses_a_blackbox_gguf (tests.test_gguf_llamacpp.GgufAdapterTest.test_quantize_stage_refuses_a_blackbox_gguf) ... ok
+test_reference_gguf_file_is_in_place_and_passes_generic_validate (tests.test_gguf_llamacpp.GgufAdapterTest.test_reference_gguf_file_is_in_place_and_passes_generic_validate) ... ok
+test_rejects_bad_quant_or_device (tests.test_gguf_llamacpp.GgufAdapterTest.test_rejects_bad_quant_or_device) ... ok
+test_failed_probe_is_recorded_and_ppl_is_kept (tests.test_gguf_llamacpp.GgufEvaluatorTest.test_failed_probe_is_recorded_and_ppl_is_kept) ... ok
+test_generation_probe_rides_on_the_validate_stage_server (tests.test_gguf_llamacpp.GgufEvaluatorTest.test_generation_probe_rides_on_the_validate_stage_server) ... /home/tachikoma/projects/crucible/tests/test_gguf_llamacpp.py:410: ResourceWarning: unclosed file <_io.BufferedReader name=4>
+  server.stop()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_without_a_server_only_ppl_is_reported (tests.test_gguf_llamacpp.GgufEvaluatorTest.test_without_a_server_only_ppl_is_reported) ... ok
+test_worker_command_carries_the_protocol_and_library_env (tests.test_gguf_llamacpp.GgufEvaluatorTest.test_worker_command_carries_the_protocol_and_library_env) ... ok
+test_worker_failure_raises_with_stderr_tail (tests.test_gguf_llamacpp.GgufEvaluatorTest.test_worker_failure_raises_with_stderr_tail) ... ok
+test_every_named_file_type_round_trips_to_its_label (tests.test_gguf_llamacpp.GgufHeaderTest.test_every_named_file_type_round_trips_to_its_label) ... ok
+test_parses_real_shape_of_the_container_header (tests.test_gguf_llamacpp.GgufHeaderTest.test_parses_real_shape_of_the_container_header) ... ok
+test_rejects_bad_magic_version_and_truncation (tests.test_gguf_llamacpp.GgufHeaderTest.test_rejects_bad_magic_version_and_truncation) ... ok
+test_unnamed_file_type_has_no_quant_label (tests.test_gguf_llamacpp.GgufHeaderTest.test_unnamed_file_type_has_no_quant_label) ... ok
+test_command_pins_host_port_and_cpu_devices (tests.test_gguf_llamacpp.LlamaCppServerTest.test_command_pins_host_port_and_cpu_devices) ... ok
+test_complete_stream_measures_decode_at_the_client (tests.test_gguf_llamacpp.LlamaCppServerTest.test_complete_stream_measures_decode_at_the_client) ... /home/tachikoma/projects/crucible/tests/test_gguf_llamacpp.py:377: ResourceWarning: unclosed file <_io.BufferedReader name=4>
+  server.stop()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_early_exit_is_reported_with_the_exit_code (tests.test_gguf_llamacpp.LlamaCppServerTest.test_early_exit_is_reported_with_the_exit_code) ... /home/tachikoma/projects/crucible/backends/gguf_llamacpp.py:282: ResourceWarning: unclosed file <_io.BufferedReader name=4>
+  self.stop()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_library_path_puts_the_release_dirs_first (tests.test_gguf_llamacpp.LlamaCppServerTest.test_library_path_puts_the_release_dirs_first) ... ok
+test_start_waits_for_health_and_reads_build_info (tests.test_gguf_llamacpp.LlamaCppServerTest.test_start_waits_for_health_and_reads_build_info) ... /home/tachikoma/projects/crucible/tests/test_gguf_llamacpp.py:350: ResourceWarning: unclosed file <_io.BufferedReader name=4>
+  server.stop()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_unreachable_server_comes_back_as_status_zero (tests.test_gguf_llamacpp.LlamaCppServerTest.test_unreachable_server_comes_back_as_status_zero) ... ok
+test_backend_checks_merge_into_the_validate_record (tests.test_gguf_llamacpp.ValidatorHookTest.test_backend_checks_merge_into_the_validate_record) ... ok
+test_backend_is_not_consulted_for_an_unreadable_artifact (tests.test_gguf_llamacpp.ValidatorHookTest.test_backend_is_not_consulted_for_an_unreadable_artifact) ... ok
+test_gguf_backend_validator_reports_header_and_build (tests.test_gguf_llamacpp.ValidatorHookTest.test_gguf_backend_validator_reports_header_and_build) ... ok
+test_refusing_backend_is_a_failed_record_not_a_crash (tests.test_gguf_llamacpp.ValidatorHookTest.test_refusing_backend_is_a_failed_record_not_a_crash) ... ok
+test_empty_sums_produce_no_diagnostic (tests.test_harness.LayerErrorTest.test_empty_sums_produce_no_diagnostic) ... ok
+test_layers_are_one_indexed_in_order (tests.test_harness.LayerErrorTest.test_layers_are_one_indexed_in_order) ... ok
+test_sums_are_meaned_per_layer_with_six_decimals (tests.test_harness.LayerErrorTest.test_sums_are_meaned_per_layer_with_six_decimals) ... ok
+test_config_hash_changes_with_semantics (tests.test_hashing.HashingTest.test_config_hash_changes_with_semantics) ... ok
+test_config_hash_ignores_execution_timestamps (tests.test_hashing.HashingTest.test_config_hash_ignores_execution_timestamps) ... ok
+test_config_hash_ignores_output_location (tests.test_hashing.HashingTest.test_config_hash_ignores_output_location) ... ok
+test_env_digest_is_stable_within_process (tests.test_hashing.HashingTest.test_env_digest_is_stable_within_process) ... ok
+test_file_and_bytes_digests_match (tests.test_hashing.HashingTest.test_file_and_bytes_digests_match) ... ok
+test_recipe_hash_ignores_key_order (tests.test_hashing.HashingTest.test_recipe_hash_ignores_key_order) ... ok
+test_tree_digest_changes_with_relative_path (tests.test_hashing.HashingTest.test_tree_digest_changes_with_relative_path) ... ok
+test_tree_digest_is_order_independent_and_content_sensitive (tests.test_hashing.HashingTest.test_tree_digest_is_order_independent_and_content_sensitive) ... ok
+test_bf16_matmul_on_cuda (tests.test_m1_gpu.GpuSmokeTest.test_bf16_matmul_on_cuda) ... skipped 'GPU integration disabled; run with CRUCIBLE_GPU_TESTS=1 and .venv/bin/python'
+test_awq_adapter_gets_distinct_name (tests.test_m2_adapter.LlmCompressorAdapterTest.test_awq_adapter_gets_distinct_name) ... ok
+test_awq_and_gptq_have_distinct_config_hash (tests.test_m2_adapter.LlmCompressorAdapterTest.test_awq_and_gptq_have_distinct_config_hash) ... ok
+test_awq_describe_reports_asymmetric_scheme (tests.test_m2_adapter.LlmCompressorAdapterTest.test_awq_describe_reports_asymmetric_scheme) ... ok
+test_awq_group_size_64_gets_distinct_name (tests.test_m2_adapter.LlmCompressorAdapterTest.test_awq_group_size_64_gets_distinct_name) ... ok
+test_default_algorithm_keeps_m1_rtn_name (tests.test_m2_adapter.LlmCompressorAdapterTest.test_default_algorithm_keeps_m1_rtn_name) ... ok
+test_describe_reports_algorithm_and_group_size (tests.test_m2_adapter.LlmCompressorAdapterTest.test_describe_reports_algorithm_and_group_size) ... ok
+test_gptq_adapter_gets_distinct_name (tests.test_m2_adapter.LlmCompressorAdapterTest.test_gptq_adapter_gets_distinct_name) ... ok
+test_group_size_64_gets_distinct_name (tests.test_m2_adapter.LlmCompressorAdapterTest.test_group_size_64_gets_distinct_name) ... ok
+test_invalid_algorithm_is_rejected (tests.test_m2_adapter.LlmCompressorAdapterTest.test_invalid_algorithm_is_rejected) ... ok
+test_invalid_group_size_is_rejected (tests.test_m2_adapter.LlmCompressorAdapterTest.test_invalid_group_size_is_rejected) ... ok
+test_rtn_and_gptq_have_distinct_config_hash (tests.test_m2_adapter.LlmCompressorAdapterTest.test_rtn_and_gptq_have_distinct_config_hash) ... ok
+test_default_budget_keeps_the_recipe_byte_identical (tests.test_m2_adapter.QuantizeBudgetTest.test_default_budget_keeps_the_recipe_byte_identical) ... ok
+test_non_default_budget_enables_offload_in_quantize_and_resume (tests.test_m2_adapter.QuantizeBudgetTest.test_non_default_budget_enables_offload_in_quantize_and_resume) ... ok
+test_compare_allows_awq_only_workdir (tests.test_m2_adapter.ThreeWayCompareTest.test_compare_allows_awq_only_workdir) ... ok
+test_compare_matrix_includes_awq_row (tests.test_m2_adapter.ThreeWayCompareTest.test_compare_matrix_includes_awq_row) ... ok
+test_compare_two_candidates_against_fp16_baseline (tests.test_m2_adapter.ThreeWayCompareTest.test_compare_two_candidates_against_fp16_baseline) ... ok
+test_blackbox_skips_quantize_and_uses_prebuilt_artifact (tests.test_pipeline.PipelineTest.test_blackbox_skips_quantize_and_uses_prebuilt_artifact) ... ok
+test_compare_computes_recovery_against_baseline_record (tests.test_pipeline.PipelineTest.test_compare_computes_recovery_against_baseline_record) ... ok
+test_compare_unknown_baseline_is_recorded_as_failure (tests.test_pipeline.PipelineTest.test_compare_unknown_baseline_is_recorded_as_failure) ... ok
+test_compare_unknown_run_is_recorded_as_failure (tests.test_pipeline.PipelineTest.test_compare_unknown_run_is_recorded_as_failure) ... ok
+test_directory_artifact_rerun_keeps_one_tree (tests.test_pipeline.PipelineTest.test_directory_artifact_rerun_keeps_one_tree) ... ok
+test_directory_artifact_runs_all_stages_and_is_addressed_by_tree (tests.test_pipeline.PipelineTest.test_directory_artifact_runs_all_stages_and_is_addressed_by_tree) ... ok
+test_failed_produce_is_persisted_and_reraised (tests.test_pipeline.PipelineTest.test_failed_produce_is_persisted_and_reraised) ... ok
+test_interrupted_produce_is_persisted_and_reraised (tests.test_pipeline.PipelineTest.test_interrupted_produce_is_persisted_and_reraised) ... ok
+test_prebuilt_is_required_for_blackbox (tests.test_pipeline.PipelineTest.test_prebuilt_is_required_for_blackbox) ... ok
+test_rerun_is_idempotent_for_the_artifact (tests.test_pipeline.PipelineTest.test_rerun_is_idempotent_for_the_artifact) ... ok
+test_validate_rejects_tampered_digest_and_records_failure (tests.test_pipeline.PipelineTest.test_validate_rejects_tampered_digest_and_records_failure) ... ok
+test_validate_rejects_tampered_directory_tree (tests.test_pipeline.PipelineTest.test_validate_rejects_tampered_directory_tree) ... ok
+test_whitebox_runs_all_four_stages_with_lineage (tests.test_pipeline.PipelineTest.test_whitebox_runs_all_four_stages_with_lineage) ... ok
+test_adapter_satisfies_method_adapter_contract (tests.test_plugin_template.PluginTemplateTest.test_adapter_satisfies_method_adapter_contract) ... ok
+test_contribution_cli_runs_without_changing_schema (tests.test_plugin_template.PluginTemplateTest.test_contribution_cli_runs_without_changing_schema) ... ok
+test_produce_is_content_addressed_and_idempotent (tests.test_plugin_template.PluginTemplateTest.test_produce_is_content_addressed_and_idempotent) ... ok
+test_recipe_is_declarative_and_declares_four_stages (tests.test_plugin_template.PluginTemplateTest.test_recipe_is_declarative_and_declares_four_stages) ... ok
+test_run_all_writes_four_stage_records (tests.test_plugin_template.PluginTemplateTest.test_run_all_writes_four_stage_records) ... ok
+test_cli_exit_code_zero_on_fixture (tests.test_recovery_gate.RecoveryGateTest.test_cli_exit_code_zero_on_fixture) ... ok
+test_cli_failure_output_is_locatable (tests.test_recovery_gate.RecoveryGateTest.test_cli_failure_output_is_locatable) ... ok
+test_empty_matrix_fails (tests.test_recovery_gate.RecoveryGateTest.test_empty_matrix_fails) ... ok
+test_fixture_passes_without_threshold (tests.test_recovery_gate.RecoveryGateTest.test_fixture_passes_without_threshold) ... ok
+test_min_recovery_threshold_is_enforced (tests.test_recovery_gate.RecoveryGateTest.test_min_recovery_threshold_is_enforced) ... ok
+test_missing_recovery_fails_with_run_id (tests.test_recovery_gate.RecoveryGateTest.test_missing_recovery_fails_with_run_id) ... ok
+test_nonpositive_recovery_fails (tests.test_recovery_gate.RecoveryGateTest.test_nonpositive_recovery_fails) ... ok
+test_digest_is_stable_and_parameter_sensitive (tests.test_registry.CalibrationManifestTest.test_digest_is_stable_and_parameter_sensitive) ... ok
+test_save_includes_digest (tests.test_registry.CalibrationManifestTest.test_save_includes_digest) ... ok
+test_cli_writes_nonempty_files (tests.test_report.ReportExportTest.test_cli_writes_nonempty_files) ... ok
+test_lineage_covers_recipe_env_calibration_seed_metrics_artifacts (tests.test_report.ReportExportTest.test_lineage_covers_recipe_env_calibration_seed_metrics_artifacts) ... ok
+test_markdown_export_is_nonempty (tests.test_report.ReportExportTest.test_markdown_export_is_nonempty) ... ok
+test_matrix_derives_recovery_and_bits (tests.test_report.ReportExportTest.test_matrix_derives_recovery_and_bits) ... ok
+test_non_success_runs_are_retained_in_report (tests.test_report.ReportExportTest.test_non_success_runs_are_retained_in_report) ... ok
+test_directory_artifact_requires_format (tests.test_schema.SchemaTest.test_directory_artifact_requires_format) ... ok
+test_directory_artifact_roundtrip (tests.test_schema.SchemaTest.test_directory_artifact_roundtrip) ... ok
+test_duplicate_artifact_digest_is_rejected (tests.test_schema.SchemaTest.test_duplicate_artifact_digest_is_rejected) ... ok
+test_floating_model_revision_is_rejected (tests.test_schema.SchemaTest.test_floating_model_revision_is_rejected) ... ok
+test_legacy_artifact_payload_without_new_fields_loads (tests.test_schema.SchemaTest.test_legacy_artifact_payload_without_new_fields_loads) ... ok
+test_metrics_are_not_merged (tests.test_schema.SchemaTest.test_metrics_are_not_merged) ... ok
+test_metrics_sections_stay_separate (tests.test_schema.SchemaTest.test_metrics_sections_stay_separate) ... ok
+test_negative_artifact_size_is_rejected (tests.test_schema.SchemaTest.test_negative_artifact_size_is_rejected) ... ok
+test_roundtrip_json_preserves_payload (tests.test_schema.SchemaTest.test_roundtrip_json_preserves_payload) ... ok
+test_unknown_artifact_kind_is_rejected (tests.test_schema.SchemaTest.test_unknown_artifact_kind_is_rejected) ... ok
+test_unknown_stage_is_rejected (tests.test_schema.SchemaTest.test_unknown_stage_is_rejected) ... ok
+test_unknown_status_is_rejected (tests.test_schema.SchemaTest.test_unknown_status_is_rejected) ... ok
+test_unknown_top_level_key_is_rejected (tests.test_schema.SchemaTest.test_unknown_top_level_key_is_rejected) ... ok
+test_conflicting_payload_for_same_run_id_is_rejected (tests.test_store.RunStoreTest.test_conflicting_payload_for_same_run_id_is_rejected) ... ok
+test_failed_and_interrupted_runs_are_retained (tests.test_store.RunStoreTest.test_failed_and_interrupted_runs_are_retained) ... ok
+test_filters_by_stage (tests.test_store.RunStoreTest.test_filters_by_stage) ... ok
+test_identical_resave_is_noop (tests.test_store.RunStoreTest.test_identical_resave_is_noop) ... ok
+test_save_get_roundtrip (tests.test_store.RunStoreTest.test_save_get_roundtrip) ... ok
+
+----------------------------------------------------------------------
+Ran 153 tests in 3.036s
+
+OK (skipped=5)

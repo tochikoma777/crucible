@@ -1,0 +1,89 @@
+pareto: dict len=5
+bitwidth: dict len=4
+layer_sensitivity: dict len=5
+lineage: dict len=1
+{
+ "pareto": {
+  "points": [
+   {
+    "run_id": "af278a399f003a9d90cfef24",
+    "adapter_name": "prebuilt-fp16",
+    "backend": "prebuilt",
+    "visibility": "blackbox",
+    "bits": 16,
+    "ppl": 11.131953238457237,
+    "recovery": 1.0,
+    "weight_bytes": 6183464935,
+    "ttft_seconds": 0.447844,
+    "tokens_per_second": 4.502
+   },
+   {
+    "run_id": "7003ca135545efefa231c369",
+    "adapter_name": "llmcompressor-w4a16-rtn",
+    "backend": "llmcompressor",
+    "visibility": "whitebox",
+    "bits": 4,
+    "ppl": 15.355321402878198,
+    "recovery": 0.7249573581944476,
+    "weight_bytes": 2064969188,
+    "ttft_seconds": 0.367684,
+    "tokens_per_second": 14.175
+   },
+   {
+    "run_id": "37c544f734b1525aebdc3e2d",
+    "adapter_name": "llmcompressor-w4a16-gptq",
+    "backend": "llmcompressor",
+    "visibility": "whitebox",
+    "bits": 4,
+    "ppl": 11.802404955150477,
+    "recovery": 0.9431936355987633,
+    "weight_bytes": 2064969318,
+    "ttft_seconds": 1.015546,
+    "tokens_per_second": 8.579
+   },
+   {
+    "run_id": "5c0705cedf4669ed9155b7f5",
+    "adapter_name": "llmcompressor-w4a16-gptq-g64",
+    "backend": "llmcompressor",
+    "visibility": "whitebox",
+    "bits": 4,
+    "ppl": 11.626610984835818,
+    "recovery": 0.9574546919111901,
+    "weight_bytes": 2108321907,
+    "ttft_seconds": 0.292966,
+    "tokens_per_second": 19.056
+   }
+  ],
+  "x": "recovery",
+  "y": "weight_bytes",
+  "group_by": "backend",
+  "note": "CPU 与 GPU 吞吐按 backend 分组，不进同一张图直接比较"
+ },
+ "bitwidth": {
+  "points": [
+   {
+    "run_id": "af278a399f003a9d90cfef24",
+    "adapter_name": "prebuilt-fp16",
+    "backend": "prebuilt",
+    "visibility": "blackbox",
+    "bits": 16,
+    "ppl": 11.131953238457237,
+    "recovery": 1.0,
+    "weight_bytes": 6183464935,
+    "ttft_seconds": 0.447844,
+    "tokens_per_second": 4.502
+   },
+   {
+    "run_id": "7003ca135545efefa231c369",
+    "adapter_name": "llmcompressor-w4a16-rtn",
+    "backend": "llmcompressor",
+    "visibility": "whitebox",
+    "bits": 4,
+    "ppl": 15.355321402878198,
+    "recovery": 0.7249573581944476,
+    "weight_bytes": 2064969188,
+    "ttft_seconds": 0.367684,
+    "tokens_per_second": 14.175
+   },
+   {
+    "run_id": "37c544f734b1525aebdc3e2d",
