@@ -92,16 +92,6 @@ cd web && python3 -m http.server 8080
 
 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；用 `CRUCIBLE_DB=<db>` 选库，默认 `runs/m2-methods/crucible.db`。四类图：Pareto、bitwidth、逐层敏感度、Run 血缘。前端只读 `api/contract.py` 的 JSON，不读 SQLite 原始表。
 
-下面是面板中三类图表的真实渲染（由 `web/src/charts.js` 的 option 构造器对真实 Run 数据做 ECharts SSR 生成，非手绘示意）：
-
-| Pareto 前沿 · M2 真实数据 | bitwidth 曲线 · M2 真实数据 |
-|---|---|
-| ![Pareto 前沿](docs/记录/验收报告/assets/pareto.svg) | ![bitwidth 曲线](docs/记录/验收报告/assets/bitwidth.svg) |
-
-| 逐层敏感度热力 · M7 真值（36 层） |
-|---|
-| ![逐层敏感度热力](docs/记录/验收报告/assets/layer-sensitivity.svg) |
-
 点任意数据点会下钻到该次 Run 的完整血缘（recipe、环境、校准集、seed、指标、产物路径）。第四类「Run 血缘」以详情面板呈现，可下钻但当前只读，不做编辑。
 
 ## 加一个方法
