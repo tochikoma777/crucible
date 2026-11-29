@@ -25,7 +25,7 @@ M10 面板交互与图表可读性。第十个代码 tag；M9 结项后按负责
 
 - 不改 L4 `RunRecord` schema、不改 `MethodAdapter` 契约、不写回 `quality.recovery` / `scheme.bits`。
 - Playwright / Chromium / Noto CJK 仅为一次性本地截图工具，未写入项目依赖；复现需自行安装。
-- 远程推送依赖 GitHub 凭据；本 tag 先在本地生成与保留。
+- `main` 与 tag `v0.10.0` 已推送 GitHub `tochikoma777/crucible`；推送前需配置可用的 GitHub 凭据。
 
 ## v0.9.0 — 2026-11-29
 
