@@ -92,6 +92,10 @@ cd web && python3 -m http.server 8080
 
 `GET /runs`, `GET /runs/{run_id}`, `GET /charts`; select a store with `CRUCIBLE_DB=<db>`, default `runs/m2-methods/crucible.db`. Four charts: Pareto, bitwidth, per-layer sensitivity, run lineage. The frontend only reads the JSON from `api/contract.py`, never raw SQLite tables.
 
+![Crucible dashboard: filters, Pareto, bitwidth, and per-layer sensitivity heatmap](docs/记录/验收报告/assets/panel-m10.png)
+
+The dashboard filters by stage / status / latest N runs, searches run_id / model / adapter, and sorts by time or recovery. Clicking a point or list entry drills into the run lineage. Pareto weights are shown in GiB, bitwidth is grouped by bit, and per-layer sensitivity uses a line for one adapter or a 5%–95% quantile heatmap for several. The layout collapses to one column on narrow screens; light/dark themes and current-view JSON export are available (Markdown reports still use `api/report.py`).
+
 Clicking any data point drills down to that run's full lineage (recipe, environment, calibration set, seed, metrics, artifact paths). The fourth chart, run lineage, is a read-only detail panel; it supports drill-down but no editing.
 
 ## Add a method
@@ -123,7 +127,7 @@ Copy `ci/plugin_template/example_adapter.py`, rename the adapter, RECIPE and KIN
 
 3B and 7B are never mixed; CPU and GPU efficiency stay in separate columns, never in one Pareto chart; a single result is not a general conclusion. Decided out of scope: vLLM kernels, GGUF quantization production, FP16-reference per-layer reconstruction error, coverage collection. The M0 acceptance report was not archived.
 
-The dashboard is a first version: four charts and drill-down work, but there is no filtering, sorting, search, theme switch, responsive layout, or in-UI report export (export goes through the `api/report.py` CLI). Under the standing 2026-11-22 decision, a usable interactive UI should be built after the core functionality; that work has not been done and is not a delivered feature.
+The dashboard now has filtering, search, sorting, responsive layout, light/dark themes, and current-view JSON export; Markdown reports still come from `api/report.py`. At 375px the layout is a single column with no horizontal overflow.
 
 ## Docs
 

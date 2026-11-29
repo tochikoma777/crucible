@@ -92,6 +92,10 @@ cd web && python3 -m http.server 8080
 
 `GET /runs`、`GET /runs/{run_id}`、`GET /charts`；用 `CRUCIBLE_DB=<db>` 选库，默认 `runs/m2-methods/crucible.db`。四类图：Pareto、bitwidth、逐层敏感度、Run 血缘。前端只读 `api/contract.py` 的 JSON，不读 SQLite 原始表。
 
+![Crucible 面板：筛选栏、Pareto、bitwidth 与逐层敏感度热力](docs/记录/验收报告/assets/panel-m10.png)
+
+面板支持 stage / status / 最近 N 条筛选，按 run_id / 模型 / adapter 子串搜索，按创建时间或恢复率升降序排序；点图或列表下钻到 Run 血缘。Pareto 权重用 GiB，bitwidth 按 bit 分组，逐层图单 adapter 折线、多 adapter 5%–95% 分位热力；窄屏单列布局，可切换深浅主题，导出当前视图 JSON（Markdown 报告仍走 `api/report.py`）。
+
 点任意数据点会下钻到该次 Run 的完整血缘（recipe、环境、校准集、seed、指标、产物路径）。第四类「Run 血缘」以详情面板呈现，可下钻但当前只读，不做编辑。
 
 ## 加一个方法
@@ -123,7 +127,7 @@ cd web && python3 -m http.server 8080
 
 3B 与 7B 不混算；CPU 与 GPU 效率分列，不进同一张 Pareto 图；单次结果不写成普遍结论。已裁决不做：vLLM kernel、GGUF 量化生产、逐层 FP16 重建误差、覆盖率采集。M0 验收报告未归档。
 
-面板目前是首版：四类图与下钻可用，但还没有筛选、排序、搜索、主题切换、响应式布局，也没有界面内的报告导出（导出走 `api/report.py` CLI）。按 2026-11-22 的既定裁决，主要功能完成后要补充好用的人机交互界面；这部分尚未开发，不是已交付功能。
+面板已补齐筛选、搜索、排序、响应式布局、深浅主题与当前视图 JSON 导出；Markdown 报告仍由 `api/report.py` 生成。窄屏（375px）单列展示，不横向溢出。
 
 ## 文档
 
