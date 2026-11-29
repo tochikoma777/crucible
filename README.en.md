@@ -1,16 +1,24 @@
 # Crucible
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green) ![Tests](https://img.shields.io/badge/tests-153%20passing-brightgreen) ![Status](https://img.shields.io/badge/status-archived-lightgrey)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green)
 
 A local-first bench for LLM quantization experiments.
 
 Quantize, validate, evaluate and compare run in one pipeline. Each run records its recipe, environment, metrics and artifact path in a Run Record; failed runs are kept too.
 
-[中文](README.md) · Project closed, final code tag `v0.9.0`
+**M9 closed** (`v0.9.0`); the M10 UI pass is merged, targeting tag `v0.10.0`. [中文](README.md)
+
+```mermaid
+flowchart LR
+    W["White box: RTN / GPTQ / AWQ (W4A16)"] --> P["quantize → validate → evaluate → compare"]
+    B["Black box: FP16 baseline / GGUF (llama.cpp)"] -. skips quantize .-> P
+    P --> R[("Run Record / crucible.db")]
+    R --> U["Dashboard: Pareto / bitwidth / layers / lineage"]
+```
 
 ## Highlights
 
-- Four quantization methods out of the box: RTN, GPTQ, AWQ (W4A16); FP16 as a black-box baseline.
+- Four schemes share one protocol: RTN, GPTQ, AWQ (W4A16), and the FP16 black-box baseline.
 - White-box and black-box methods share one protocol; GGUF artifacts enter through llama.cpp, never produced here.
 - Multiple seeds and a second dataset measure dispersion; per-layer error shows where accuracy drops.
 - A React + ECharts dashboard with four charts, each drilling back to its run.
@@ -39,11 +47,11 @@ python3 -m venv .venv
 .venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
 ```
 
-On this machine (WSL2), prefix download commands with `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`. A different GPU needs a matching cu128 wheel.
+> On this machine (WSL2), prefix download commands with `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`. A different GPU needs a matching cu128 wheel.
 
 ## Measured results
 
-PPL is lower-is-better, recovery is higher-is-better. 7B and 3B are different models; recovery is never computed across them. Peak VRAM is the BF16 footprint after HF dequantization, not a 4-bit kernel.
+PPL is lower-is-better, recovery is higher-is-better. Recovery is always relative to the same model's FP16 baseline; models are never compared across sizes. Peak VRAM is the BF16 footprint after HF dequantization, not a 4-bit kernel.
 
 **3B · Qwen2.5-3B-Instruct · wikitext2 64x512 · 8 GiB GPU**
 
@@ -55,8 +63,6 @@ PPL is lower-is-better, recovery is higher-is-better. 7B and 3B are different mo
 | W4A16 GPTQ (g64)        | 11.6266 | 0.9575   | 1.96 GiB  | 365 s       |
 | W4A16 AWQ (g128, ASYM)  | 12.0755 | 0.9219   | 1.93 GiB  | 2091.7 s    |
 
-RTN has no error compensation; 0.725 is its floor, not a statement about W4A16. GPTQ raises it to 0.943 / 0.958. AWQ uses `scheme="W4A16_ASYM"`, which differs in scheme from the symmetric W4A16 of RTN / GPTQ.
-
 **7B · Qwen2.5-7B-Instruct · same protocol · 24 GiB cloud GPU**
 
 | Method                  |     PPL | Recovery | Weights   | Quant. time |
@@ -64,10 +70,14 @@ RTN has no error compensation; 0.725 is its floor, not a statement about W4A16. 
 | FP16 baseline           |  9.4815 | 1.0000   | 14.20 GiB | —           |
 | W4A16 RTN (g128)        | 10.2242 | 0.9274   | 5.18 GiB  | 55.1 s      |
 | W4A16 GPTQ (g128)       |  9.9303 | 0.9548   | 5.18 GiB  | 126.1 s     |
-| W4A16 AWQ (g128, ASYM)  |  9.8973 | 0.9580   | 5.20 GiB  | 270.3 s     |
 | W4A16 GPTQ (g64)        |  9.8714 | 0.9605   | 5.27 GiB  | 126.4 s     |
+| W4A16 AWQ (g128, ASYM)  |  9.8973 | 0.9580   | 5.20 GiB  | 270.3 s     |
 
-On the local 8 GiB card, 7B FP16 needs CPU offload and one evaluation takes 3.3 hours; white-box RTN quantized successfully but hit OOM at evaluation, so there is no usable local 7B white-box PPL. All methods run on 24 GiB. Download and checksum checks ran in no-GPU mode; only evaluation used the GPU (about 9 yuan).
+Reading the tables:
+
+- RTN has no error compensation; 0.725 on 3B is RTN's floor, not a statement about W4A16. Under the same protocol GPTQ raises it to 0.943 / 0.958.
+- AWQ uses `scheme="W4A16_ASYM"`, which differs in scheme from the symmetric W4A16 of RTN / GPTQ.
+- On the local 8 GiB card, 7B FP16 needs CPU offload and one evaluation takes 3.3 hours; RTN quantized successfully but hit OOM at evaluation, so there is no usable local 7B white-box PPL. All methods run on 24 GiB (about 9 yuan; no-GPU mode only downloaded and checked, GPU mode only evaluated).
 
 **GGUF · 3B · Q4_K_M**
 
@@ -94,9 +104,9 @@ cd web && python3 -m http.server 8080
 
 ![Crucible dashboard: filters, Pareto, bitwidth, and per-layer sensitivity heatmap](docs/记录/验收报告/assets/panel-m10.png)
 
-The dashboard filters by stage / status / latest N runs, searches run_id / model / adapter, and sorts by time or recovery. Clicking a point or list entry drills into the run lineage. Pareto weights are shown in GiB, bitwidth is grouped by bit, and per-layer sensitivity uses a line for one adapter or a 5%–95% quantile heatmap for several. The layout collapses to one column on narrow screens; light/dark themes and current-view JSON export are available (Markdown reports still use `api/report.py`).
+The dashboard filters by stage / status, caps the number of runs, searches run_id / model / adapter, and sorts by time or recovery. Clicking a point or list entry drills into the run lineage. Pareto weights are shown in GiB, bitwidth is grouped by bit, and per-layer sensitivity uses a line for one adapter or a 5%–95% quantile heatmap for several. The layout collapses to one column on narrow screens; light/dark themes and current-view JSON export are available (Markdown reports still use `api/report.py`).
 
-Clicking any data point drills down to that run's full lineage (recipe, environment, calibration set, seed, metrics, artifact paths). The fourth chart, run lineage, is a read-only detail panel; it supports drill-down but no editing.
+Clicking any data point drills down to that run's full lineage (recipe, environment, calibration set, seed, metrics, artifact paths). The fourth chart, run lineage, is a detail panel; a chart point or list entry switches it to that run.
 
 ## Add a method
 
@@ -125,9 +135,10 @@ Copy `ci/plugin_template/example_adapter.py`, rename the adapter, RECIPE and KIN
 
 ## Boundaries
 
-3B and 7B are never mixed; CPU and GPU efficiency stay in separate columns, never in one Pareto chart; a single result is not a general conclusion. Decided out of scope: vLLM kernels, GGUF quantization production, FP16-reference per-layer reconstruction error, coverage collection. The M0 acceptance report was not archived.
-
-The dashboard now has filtering, search, sorting, responsive layout, light/dark themes, and current-view JSON export; Markdown reports still come from `api/report.py`. At 375px the layout is a single column with no horizontal overflow.
+- 3B and 7B are never mixed; recovery is relative to each model's FP16 baseline.
+- CPU and GPU efficiency stay in separate columns, never in one Pareto chart; a single result is not a general conclusion.
+- Decided out of scope: vLLM kernels, GGUF quantization production, FP16-reference per-layer reconstruction error, coverage collection; the M0 acceptance report was not archived.
+- The dashboard is read-only and cannot edit Run Records; Markdown reports still come from `api/report.py`, while the UI exports the current view as JSON.
 
 ## Docs
 

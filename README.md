@@ -1,16 +1,24 @@
 # Crucible
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green) ![Tests](https://img.shields.io/badge/tests-153%20passing-brightgreen) ![Status](https://img.shields.io/badge/status-archived-lightgrey)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![Tag](https://img.shields.io/badge/tag-v0.9.0-green)
 
 本地跑 LLM 量化实验的实验台。
 
 量化、验证、评测、对比走同一条流水线。每次运行的配方、环境、指标和产物路径写进 Run Record，失败的运行也留着。
 
-[English](README.en.md) · 项目已结项，最终代码 tag `v0.9.0`
+**M9 已结项**（`v0.9.0`）；M10 UI 完善已合入，目标 tag `v0.10.0`。[English](README.en.md)
+
+```mermaid
+flowchart LR
+    W["白盒：RTN / GPTQ / AWQ（W4A16）"] --> P["quantize → validate → evaluate → compare"]
+    B["黑盒：FP16 基线 / GGUF（llama.cpp）"] -. 跳过 quantize .-> P
+    P --> R[("Run Record / crucible.db")]
+    R --> U["面板：Pareto / bitwidth / 逐层 / 血缘"]
+```
 
 ## 亮点
 
-- 四种量化方法开箱即用：RTN、GPTQ、AWQ（W4A16），FP16 走黑盒基线。
+- 四种方案走同一条协议：RTN、GPTQ、AWQ（W4A16）与 FP16 黑盒基线。
 - 白盒黑盒同一套协议；GGUF 产物经 llama.cpp 接入，不自己做量化生产。
 - 多 seed 与第二数据集测离散度，逐层误差定位掉点在哪一层。
 - React + ECharts 面板，四类图都能点回那次运行。
@@ -39,11 +47,11 @@ python3 -m venv .venv
 .venv/bin/python -m ci.m2_methods --method compare  --workdir runs/m2-methods
 ```
 
-本机（WSL2）下载模型或数据集时，命令前加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`。换显卡要重装对应的 cu128 wheel。
+> 本机（WSL2）下载模型或数据集时，命令前加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`。换显卡要重装对应的 cu128 wheel。
 
 ## 实测结果
 
-PPL 越低越好，恢复率越高越好。7B 和 3B 是不同模型，不互算恢复率。峰值显存是 HF 反量化后的 BF16 足迹，不是 4-bit kernel 的占用。
+PPL 越低越好，恢复率越高越好。恢复率均相对同模型 FP16 基线，不跨模型对比。峰值显存是 HF 反量化后的 BF16 足迹，不是 4-bit kernel 的占用。
 
 **3B · Qwen2.5-3B-Instruct · wikitext2 64×512 · 8 GiB 显卡**
 
@@ -55,8 +63,6 @@ PPL 越低越好，恢复率越高越好。7B 和 3B 是不同模型，不互算
 | W4A16 GPTQ（g64）   | 11.6266 | 0.9575 | 1.96 GiB | 365 s    |
 | W4A16 AWQ（g128，ASYM） | 12.0755 | 0.9219 | 1.93 GiB | 2091.7 s |
 
-RTN 没有误差补偿，0.725 是它的下限，不是 W4A16 的结论。GPTQ 把它提到 0.943 / 0.958。AWQ 用 `scheme="W4A16_ASYM"`，与 RTN / GPTQ 的对称 W4A16 有 scheme 差异。
-
 **7B · Qwen2.5-7B-Instruct · 同协议 · 24 GiB 云卡**
 
 | 方法                |     PPL | 恢复率 | 权重    | 量化耗时 |
@@ -64,10 +70,14 @@ RTN 没有误差补偿，0.725 是它的下限，不是 W4A16 的结论。GPTQ �
 | FP16 基线           |  9.4815 | 1.0000 | 14.20 GiB | —      |
 | W4A16 RTN（g128）   | 10.2242 | 0.9274 | 5.18 GiB | 55.1 s   |
 | W4A16 GPTQ（g128）  |  9.9303 | 0.9548 | 5.18 GiB | 126.1 s  |
-| W4A16 AWQ（g128，ASYM） | 9.8973 | 0.9580 | 5.20 GiB | 270.3 s  |
 | W4A16 GPTQ（g64）   |  9.8714 | 0.9605 | 5.27 GiB | 126.4 s  |
+| W4A16 AWQ（g128，ASYM） | 9.8973 | 0.9580 | 5.20 GiB | 270.3 s  |
 
-8 GiB 本机上 7B FP16 要 offload，单次评测 3.3 小时；白盒 RTN 量化成功但评测 OOM，所以本机没有可用的 7B 白盒 PPL。24 GiB 下所有方法都能跑。无卡模式做下载和校验，GPU 模式只跑评测，实际扣费约 9 元。
+读表口径：
+
+- RTN 没有误差补偿，3B 的 0.725 是 RTN 下限，不是 W4A16 的结论；同协议 GPTQ 提到 0.943 / 0.958。
+- AWQ 用 `scheme="W4A16_ASYM"`，与 RTN / GPTQ 的对称 W4A16 有 scheme 差异。
+- 8 GiB 本机跑 7B FP16 需 offload，单次评测 3.3 小时；RTN 量化成功但评测 OOM，因此本机没有可用的 7B 白盒 PPL。24 GiB 云卡下所有方法都能跑，实际扣费约 9 元（无卡模式只做下载校验，GPU 模式只跑评测）。
 
 **GGUF · 3B · Q4_K_M**
 
@@ -94,9 +104,9 @@ cd web && python3 -m http.server 8080
 
 ![Crucible 面板：筛选栏、Pareto、bitwidth 与逐层敏感度热力](docs/记录/验收报告/assets/panel-m10.png)
 
-面板支持 stage / status / 最近 N 条筛选，按 run_id / 模型 / adapter 子串搜索，按创建时间或恢复率升降序排序；点图或列表下钻到 Run 血缘。Pareto 权重用 GiB，bitwidth 按 bit 分组，逐层图单 adapter 折线、多 adapter 5%–95% 分位热力；窄屏单列布局，可切换深浅主题，导出当前视图 JSON（Markdown 报告仍走 `api/report.py`）。
+面板支持按 stage / status 筛选与条数上限，按 run_id / 模型 / adapter 子串搜索，按创建时间或恢复率升降序排序；点图或列表下钻到 Run 血缘。Pareto 权重用 GiB，bitwidth 按 bit 分组，逐层图单 adapter 折线、多 adapter 5%–95% 分位热力；窄屏单列布局，可切换深浅主题，导出当前视图 JSON（Markdown 报告仍走 `api/report.py`）。
 
-点任意数据点会下钻到该次 Run 的完整血缘（recipe、环境、校准集、seed、指标、产物路径）。第四类「Run 血缘」以详情面板呈现，可下钻但当前只读，不做编辑。
+点任意数据点会下钻到该次 Run 的完整血缘（recipe、环境、校准集、seed、指标、产物路径）。第四类「Run 血缘」以详情面板呈现，点图或列表都会切到对应 Run。
 
 ## 加一个方法
 
@@ -125,9 +135,10 @@ cd web && python3 -m http.server 8080
 
 ## 边界
 
-3B 与 7B 不混算；CPU 与 GPU 效率分列，不进同一张 Pareto 图；单次结果不写成普遍结论。已裁决不做：vLLM kernel、GGUF 量化生产、逐层 FP16 重建误差、覆盖率采集。M0 验收报告未归档。
-
-面板已补齐筛选、搜索、排序、响应式布局、深浅主题与当前视图 JSON 导出；Markdown 报告仍由 `api/report.py` 生成。窄屏（375px）单列展示，不横向溢出。
+- 3B 与 7B 不混算；恢复率相对各自 FP16 基线。
+- CPU 与 GPU 效率分列，不进同一张 Pareto 图；单次结果不写成普遍结论。
+- 已裁决不做：vLLM kernel、GGUF 量化生产、逐层 FP16 重建误差、覆盖率采集；M0 验收报告未归档。
+- 面板只读，不支持编辑 Run Record；Markdown 报告仍由 `api/report.py` 生成，界面导出为当前视图 JSON。
 
 ## 文档
 
