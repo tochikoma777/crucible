@@ -3,7 +3,7 @@
 This file provides guidance to CodeBuddy Code when working with code in this repository.
 
 > **文件名**：CODEBUDDY.md（固定，不带版本号）
-> **当前版本**：v1.16 · **对应 tag**：`v0.10.0` · **当前阶段**：阶段十三结项后维护（挂起，不自动开工）· **生成日期**：2026-11-29
+> **当前版本**：v1.17 · **对应 tag**：`v0.10.0` · **当前阶段**：阶段十三结项后维护（挂起，不自动开工）· **生成日期**：2026-11-29
 > **维护方**：Code Agent（全权负责本仓库代码与文档）
 > **上游文档**：docs/设计方案.md · docs/执行手册.md · docs/文档维护日志.md · docs/决策台账.md
 > **标注约定**：🔒 已定 · ⚠️ 待实测 · ❌ 已否决 · `—` 空态
@@ -24,7 +24,7 @@ This file provides guidance to CodeBuddy Code when working with code in this rep
 
 ---
 
-## 0. 常用命令（M0 / M1 / M2 / M6 / M7 实测）🔒
+## 0. 常用命令（已实测）🔒
 
 stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真实量化命令必须用 `.venv/bin/python`（Python 3.13 实测）。全部从仓库根执行。
 
@@ -61,7 +61,7 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | 前端组件测试 | `cd web && npm test`（16 项；React SSR + 分组 / 下钻通路 / visualMap 回归 + 逐层真值渲染 / 回退 + 筛选 / 排序 / 搜索 / GiB / 空态） |
 | 本地看面板 | `cd web && python3 -m http.server 8080` → `http://localhost:8080/index.html`（跨域时页面用 `window.CRUCIBLE_API` 指向 API） |
 
-`-t .` 不可省略（`tests/` 按包导入）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。联网下载模型 / 数据集的命令在本机（WSL2）需加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`，否则 HF Hub 可能超时或 xet 报错；这是本机网络依赖，非通用必需。
+`-t .` 不可省略（`tests/` 按包导入；测试辅助在 `tests/support.py`，夹具在 `tests/fixtures/`，如 `recovery_matrix.json`）。M0/M1/M2 的 stdlib 单测直接 `python3`；涉及 torch / transformers 的命令必须用 `.venv/bin/python`（依赖锁 `requirements-m1.txt`：torch `2.11.0+cu128`、transformers `5.21.0`、llmcompressor `0.15.0`、compressed-tensors `0.20.1`、datasets `5.2.0`、accelerate `1.16.0`、lm_eval `0.4.13`，带 `--extra-index-url` 的 cu128 wheel 源；cu128 wheel 仅 sm_120 / RTX 5060 Laptop 实测，**换显卡需重装对应 wheel**）。面板依赖另锁在 `requirements-web.txt`（fastapi `0.165.0` / uvicorn `0.54.0` / httpx `0.28.1`），装进 `.venv` 后 3 个 HTTP 测试才不再 skip。`pyproject.toml` 仅供后续打包，安装流程未验证；当前无 build / lint 命令。M1 真实验证见 `runs/m1-qwen3b/`（gitignored）与 `docs/记录/数据源手册.md` §6；M2 见 `runs/m2-methods/` 与同手册 §8。`web/` 依赖锁在 `web/package.json`（react 18.3.1 / react-dom 18.3.1 / echarts 6.1.0）；`package-lock.json` 与 `node_modules/` gitignored。`npm test` 是前端唯一测试入口。联网下载模型 / 数据集的命令在本机（WSL2）需加 `HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1`，否则 HF Hub 可能超时或 xet 报错；这是本机网络依赖，非通用必需。
 
 ## 1. 这个仓库是什么
 
@@ -73,6 +73,14 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 - **唯一数据流**：`quantize → validate → evaluate → compare`。黑盒跳过 quantize，validate / evaluate / compare 不跳；阶段失败仍必须写 Run Record（`status=failed` / `interrupted`），不删。已实现的黑盒有两个：`prebuilt`（`backends/prebuilt.py::PrebuiltAdapter`，FP16 基线）与 `gguf_llamacpp`（`backends/gguf_llamacpp.py::GgufLlamaCppAdapter`，用户提供 GGUF 产物，M5）。
 - **三个跨层契约**（英文名从第一行代码起固定）：`MethodAdapter`（白盒/黑盒收敛到同一个 `produce` 出口，幂等靠内容寻址）、`Recipe`（声明式，代码里是普通 `dict`；只有 `recipe_hash` / `config_hash` 进入 `Provenance`，recipe 正文不写回产物）、`RunRecord`（JSON schema 是前端唯一数据源，指标 `quality` / `efficiency` / `diagnostic` 分列不合并）。
 - **贯穿全系统的验收口径**：任何对比结论都要能从图上的点下钻到那次 Run 的完整血缘（recipe → 环境 → 校准集 → seed → 指标 → 产物路径）；CPU 与 GPU 效率口径分列，不进同一张 Pareto 图。
+
+**关键符号 → 文件**（跨层定位，省一次 grep）：
+- `MethodAdapter` / `RunContext` / `ArtifactRef` → `methods/base.py:126` / `:21` / `:60`；`save_artifact` / `save_artifact_dir` → `methods/base.py:138` / `:174`
+- `Pipeline` / `StageError` → `runners/pipeline.py:87` / `:45`
+- `RunRecord` / `Metrics` / `Provenance` → `core/records.py:259` / `:229` / `:126`
+- `config_hash` / `recipe_hash` / `sha256_tree` → `core/hashing.py:121` / `:116` / `:84`
+- `RunStore` → `core/store.py:27`
+- L5 派生（恢复率 / bits / 逐层点）→ `api/contract.py`；PPL 与逐层真值 → `eval/harness.py`；恢复率公式 → `eval/recovery.py`
 
 ### 1.2 M2–M10 实现边界
 
@@ -88,6 +96,8 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `scripts/m8_cloud.sh` | M8 云端编排（env / run / fetch）；凭据只读 `M8_*` 环境变量，不入库；不设 `HF_HUB_OFFLINE`，需调用方前置 |
 | `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
+
+`web/` 结构：`index.html` + `src/{charts,data,main}.js` + `styles.css` + `tests/charts.test.js`；无构建步骤，浏览器侧 UMD、测试侧 ESM。
 
 M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=rtn/gptq`、`group_size=64/128`）+ `eval/harness.py`；产出在 `runs/m2-methods/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。三方法（FP16 / RTN / GPTQ）在统一协议（`max_memory={0:5GiB,cpu:8GiB}`）下评测，量化经 `os.execv` 新进程隔离。M3 面板只读 `api/contract.py` 的 JSON 契约：L4 Run Record 原样输出，恢复率 / bitwidth 是视图派生字段（不写回 schema），前端不读 SQLite 原始表。
 
