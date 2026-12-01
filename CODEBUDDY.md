@@ -49,11 +49,11 @@ stdlib 单测与 CPU 冒烟零第三方依赖（Python ≥ 3.10）；M1 的真�
 | M6 第二数据集 | 在上述三条命令后追加 `--eval-dataset Salesforce/wikitext --eval-dataset-config wikitext-103-v1`（同锁 revision `b08601e04326c79dfdd32d625aee71d232d685c3`，窗口仍 64×512）；`eval.worker` 同口径 |
 | 离散度报告 | `python3 -m api.report --db runs/m6/wikitext2-seed7/crucible.db --out runs/m6/dispersion-report.md --dispersion-root runs/m6`（派生视图，不改 L4 schema、不写回 `quality.recovery`） |
 | M7 逐层敏感度真值 | 复用 M6 产物只重评：`.venv/bin/python -m ci.m2_methods --workdir runs/m6/wikitext2-seed7 --resume-state runs/m6/wikitext2-seed7/phase_quantize_gptq.json --seed 7 --shuffle-by-seed`（新进程 validate + evaluate，不重跑量化；写 `metrics.diagnostic.layer_error`，面板读真值、mock 仅回退） |
-| M8 云端 7B 评测 | `scripts/m8_cloud.sh`：`env` / `run baseline|rtn|gptq|awq|compare` / `fetch`；凭据只从 `M8_HOST` / `M8_PORT` / `M8_USER` / `M8_KEY` 读（放仓库外 env 文件）；另有 `M8_VENV` / `M8_WORKDIR` / `M8_LOCAL_DIR` / `M8_REMOTE_DIR` / `M8_MODEL_ID` / `M8_REVISION` / `M8_GPU_MEMORY` / `M8_CPU_MEMORY` / `M8_RECIPE_PREFIX` 等可调（`scripts/m8_cloud.sh`），GPU 显存须 ≥20000 MiB；`M8_NO_GPU=1` 在无卡模式只装依赖不跑阶段；脚本不设 `HF_HUB_OFFLINE`，实测须由调用方前置 `HF_HUB_OFFLINE=1` 读离线缓存、不再下载模型 |
+| M8 云端 7B 评测 | `scripts/m8_cloud.sh`：`upload`（推仓库，排除 `.venv` / `runs` / `node_modules`）/ `bootstrap`（upload + env）/ `env` / `run baseline|rtn|gptq|awq|compare` / `fetch`；凭据只从 `M8_HOST` / `M8_PORT` / `M8_USER` / `M8_KEY` 读（放仓库外 env 文件）；另有 `M8_VENV` / `M8_WORKDIR` / `M8_LOCAL_DIR` / `M8_CODE_DIR` / `M8_REMOTE_DIR` / `M8_MODEL_ID` / `M8_REVISION` / `M8_GPU_MEMORY` / `M8_CPU_MEMORY` / `M8_RECIPE_PREFIX` / `M8_PYTHON` / `M8_PIP_INDEX_URL` / `M8_TORCH_INDEX_URL` / `M8_INSTALL` 等可调（`scripts/m8_cloud.sh`；`M8_INSTALL=1` 才在已有 venv 上重装依赖），GPU 显存须 ≥20000 MiB；`M8_NO_GPU=1` 在无卡模式只装依赖不跑阶段；脚本不设 `HF_HUB_OFFLINE`，实测须由调用方前置 `HF_HUB_OFFLINE=1` 读离线缓存、不再下载模型 |
 | M4 AWQ 实测 | `.venv/bin/python -m ci.m2_methods --method awq --workdir runs/m4-awq`（同 workdir 先 baseline → awq → compare；AWQ 量化本机约 35 min；compare 允许只有 baseline + 已跑的方法） |
 | 插件模板冒烟 | `python3 -m ci.plugin_template.example_adapter --workdir runs/plugin-smoke`（一文件 = adapter + recipe + CLI；stdlib） |
 | 恢复率门禁 | `python3 -m ci.recovery_gate --matrix tests/fixtures/recovery_matrix.json`（默认只验数据完整性；`--min-recovery <float>` 可选阈值，0.95 仅外部参考） |
-| 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（另支持 `--format json`；前端仍不读 SQLite 原始表） |
+| 报告导出 | `python3 -m api.report --db runs/m4-awq/crucible.db --out runs/m4-awq/report.md`（另支持 `--format json`；省略 `--format` 时按 `--out` 后缀推断格式，见 `api/report.py:315`；前端仍不读 SQLite 原始表） |
 | CPU 四阶段冒烟 | `python3 -m ci.tiny_model --workdir runs/smoke --seed 7 --samples 64`（另有 `--bits` / `--db` 可调） |
 | 查冒烟记录条数 | `python3 -c "from core.store import RunStore; print(RunStore('runs/smoke/crucible.db').count())"` |
 | 装面板依赖 | `.venv/bin/pip install -r requirements-web.txt`；`cd web && npm install`（Node ≥ 18） |
@@ -79,7 +79,8 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 - `Pipeline` / `StageError` → `runners/pipeline.py:87` / `:45`
 - `RunRecord` / `Metrics` / `Provenance` → `core/records.py:259` / `:229` / `:126`
 - `config_hash` / `recipe_hash` / `sha256_tree` → `core/hashing.py:121` / `:116` / `:84`
-- `RunStore` → `core/store.py:27`
+- `RunStore` → `core/store.py:27`；`SchemaError` / `DuplicateRunError` → `core/errors.py`（schema 校验与 store 重复写入的实际抛出处）
+- `MethodMeta` / `reference_artifact_dir` → `methods/base.py:40` / `:218`
 - L5 派生（恢复率 / bits / 逐层点）→ `api/contract.py`；PPL 与逐层真值 → `eval/harness.py`；恢复率公式 → `eval/recovery.py`
 
 ### 1.2 M2–M10 实现边界
@@ -93,21 +94,21 @@ Crucible，本地优先的 LLM 量化实验台。系统规格、契约、指标�
 | `backends/llmcompressor.py` `ci/m2_methods.py` `eval/worker.py` `eval/harness.py` `api/report.py` `tests/test_dispersion.py` | M6 已实现：按 seed 显式打乱校准集使 seed 真正生效；第二数据集 CLI 与 worker 同口径；`build_dispersion` 派生视图；不改 L4 schema 与 `MethodAdapter` 契约 |
 | `eval/harness.py` `api/contract.py` `web/src/charts.js` `tests/test_harness.py` | M7 已实现：evaluate 采 `output_hidden_states` 逐层相对变化写入 `metrics.diagnostic.layer_error`；契约派生真值点、mock 仅回退；不改 L4 schema 与 `MethodAdapter` 契约 |
 | `web/` + `web/tests/charts.test.js`（M10，已交付 `v0.10.0`） | 筛选 / 搜索 / 排序、Pareto GiB、bitwidth 分组、逐层单折线 / 多热力、响应式、深浅主题、当前视图 JSON 导出；保持零构建 UMD + ESM，不改 L4 schema 与 `api/contract.py` 派生语义；真实截图在 `docs/记录/验收报告/assets/` |
-| `scripts/m8_cloud.sh` | M8 云端编排（env / run / fetch）；凭据只读 `M8_*` 环境变量，不入库；不设 `HF_HUB_OFFLINE`，需调用方前置 |
+| `scripts/m8_cloud.sh` | M8 云端编排（upload / bootstrap / env / run / fetch）；凭据只读 `M8_*` 环境变量，不入库；不设 `HF_HUB_OFFLINE`，需调用方前置 |
 | `env/` | 仅 `__init__.py` 一行 docstring、无实现，M3+ 接入；环境探测仍由 `ci/` 脚本内联 |
 | `runs/` | 本地产物与 SQLite，gitignored；不得提交 |
 
-`web/` 结构：`index.html` + `src/{charts,data,main}.js` + `styles.css` + `tests/charts.test.js`；无构建步骤，浏览器侧 UMD、测试侧 ESM。
+`web/` 结构：`index.html` + `src/{charts,data,main}.js` + `styles.css` + `tests/charts.test.js`；无构建步骤，浏览器侧 UMD、测试侧 ESM。注意 `web/package.json:3` 与 `api/app.py:21` 仍写 `version="0.4.0"`（`pyproject.toml:6` 为 `0.1.0`），与仓库 tag `v0.10.0` 不一致：这是现状而非 tag 真值，别据此判断代码版本。
 
 M2 真实验证：`ci/m2_methods.py` + `backends/llmcompressor.py`（`algorithm=rtn/gptq`、`group_size=64/128`）+ `eval/harness.py`；产出在 `runs/m2-methods/`。`backends/prebuilt.py` 是 FP16 基线的黑盒入口。三方法（FP16 / RTN / GPTQ）在统一协议（`max_memory={0:5GiB,cpu:8GiB}`）下评测，量化经 `os.execv` 新进程隔离。M3 面板只读 `api/contract.py` 的 JSON 契约：L4 Run Record 原样输出，恢复率 / bitwidth 是视图派生字段（不写回 schema），前端不读 SQLite 原始表。
 
 M4 实现边界：`backends/llmcompressor.py` 的 `algorithm=awq` 在 llmcompressor 0.15 拆成 `transform.AWQModifier` + `QuantizationModifier(scheme="W4A16_ASYM")`（该版本没有单一可量化的 AWQModifier；Qwen2ForCausalLM 的 mappings 由注册表解析）；adapter 名 `llmcompressor-w4a16-awq` 与 RTN/GPTQ 的 config_hash 区分。协议与 M2 一致，scheme 有对称 / 非对称差异，对比时须写明。报告导出只读 `RunStore`，recipe 正文不写回产物，只导 `recipe_hash` / `config_hash` 与校准集文件路径（存在才读内容）。
 
-M5 实现边界：GGUF 只做黑盒产物接入，不自实现量化生产（🔒 2026-11-25 负责人裁决）。`validate` 读 GGUF 容器头并真启一次 `llama-server`（OpenAI 兼容接口，加载校验）；`evaluate` 的 PPL 由 `eval/llamacpp_engine.py` 经 ctypes 直调 llama.cpp 动态库（OpenAI 兼容接口拿不到逐 token prompt logprob，同日裁决），分词与窗口和 `eval/harness.py` 同源，跑在 `eval.gguf_worker` 子进程；生成效率探针走 `/v1/completions`（SSE，客户端计时）。`--device cpu` 的 backend id 是 `gguf_llamacpp_cpu`，与 GPU 的 `gguf_llamacpp` 分列。
+M5 实现边界：GGUF 只做黑盒产物接入，不自实现量化生产（🔒 2026-11-25 负责人裁决）。`validate` 读 GGUF 容器头并真启一次 `llama-server`（OpenAI 兼容接口，加载校验）；`evaluate` 的 PPL 由 `eval/llamacpp_engine.py` 经 ctypes 直调 llama.cpp 动态库（OpenAI 兼容接口拿不到逐 token prompt logprob，同日裁决），分词与窗口和 `eval/harness.py` 同源（完整窗口同口径；`eval/gguf_worker.py:46-50` 会静默丢弃不足长的尾部窗口，HF harness 则会评分），跑在 `eval.gguf_worker` 子进程；生成效率探针走 `/v1/completions`（SSE，客户端计时）。`--device cpu` 的 backend id 是 `gguf_llamacpp_cpu`，与 GPU 的 `gguf_llamacpp` 分列。
 
 GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Params` 512 字节不透明缓冲，`n_gpu_layers` 偏移 16；`struct llama_batch` 56 字节），llama.cpp 换版本须重验（实测 build `b12359-b1b770d90`）；② `transformers` / `torch` 必须先于 llama.cpp 动态库导入（系统 `/usr/local/cuda` 的旧 cudart 会抢先加载并弄坏 torch），子进程用 `library_path_env` 把自带 cudart 排到 `LD_LIBRARY_PATH` 最前；③ `Pipeline` 的后端 validator 只在 `format_supported` / `readable` / `sha256_match` 全真时才调用，摘要不符的字节不交给后端加载。
 
-进程隔离的隐藏入口是 `python3 -m eval.worker`（`eval/worker.py`；harness 实际用 `sys.executable -m eval.worker`）：`PerplexityEvaluator(isolated=True)` 通过 `subprocess.run` 调用它，stdout 输出 `@@METRICS@@` JSON 行；该 worker 支持 `--artifact-uri` / `--dataset` / `--dataset-config` / `--dataset-revision` / `--dataset-split` / `--seq-len` / `--max-windows` / `--max-new-tokens` / `--device` / `--max-memory`（四个 dataset 参数由 harness 传入，见 `eval/harness.py`），并硬编码 `format="compressed-tensors"`、`size_bytes=0`（另有 `visibility="whitebox"`、`produced_by="isolated-evaluator"`）。M1 量化后的隔离由 `os.execv` 重启进程完成，与前者不是同一机制。GGUF 路径另有 `python -m eval.gguf_worker`（`eval/gguf_worker.py`，由 `eval/gguf_eval.py` 调用）作为第二套隔离入口。
+进程隔离的隐藏入口是 `python3 -m eval.worker`（`eval/worker.py`；harness 实际用 `sys.executable -m eval.worker`）：`PerplexityEvaluator(isolated=True)` 通过 `subprocess.run` 调用它，stdout 输出 `@@METRICS@@` JSON 行；该 worker 支持 `--artifact-uri` / `--dataset` / `--dataset-config` / `--dataset-revision` / `--dataset-split` / `--seq-len` / `--max-windows` / `--max-new-tokens` / `--device` / `--max-memory`（四个 dataset 参数由 harness 传入，见 `eval/harness.py`），并硬编码 `format="compressed-tensors"`、`size_bytes=0`、`kind="directory"`（另有 `visibility="whitebox"`、`produced_by="isolated-evaluator"`）；产物目录名不是 64 位 hex 时 `eval/worker.py:42` 会伪造全零 sha256，不报错。M1 量化后的隔离由 `os.execv` 重启进程完成，与前者不是同一机制。GGUF 路径另有 `python -m eval.gguf_worker`（`eval/gguf_worker.py`，由 `eval/gguf_eval.py` 调用）作为第二套隔离入口，其参数集与 HF worker **不同**：`--gguf-uri` / `--tokenizer-path` / `--lib-dir` / `--build` / `--dataset` / `--config` / `--revision` / `--split` / `--seq-len` / `--max-windows` / `--n-gpu-layers` / `--threads`（`eval/gguf_worker.py:56-67`）。
 
 **注意**：`设计方案.md` §7 的 `EnvironmentProbe` / `VramBudget` 与多个 `*Runner` 类仍是规划——`env/` 只有一行 docstring，`runners/` 只有单一 `Pipeline`，不要按设计文档的类名去找符号。
 
@@ -121,7 +122,7 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 - 产物：单文件 `<sha256>.<format>`；目录 `<sha256>`，树摘要按相对路径 + 文件大小 + 文件 sha256 计算（忽略 `.cache` / `.git`）。只接受 `file://`，格式白名单为 `json` / `safetensors` / `compressed-tensors` / `gguf`。
 - `methods.save_artifact_dir()` 会**消费**传入的源目录（digest 新则 rename 到 `artifacts/<sha256>`，已存在则直接删除）；量化临时输出写在 `artifacts/.quantize-*`，调用方必须把它当一次性目录。
 - 黑盒适配器的 `produce()` 不得执行；`Pipeline.quantize()` 对黑盒抛 `StageError`，`run_all()` 必须传 `prebuilt`。
-- L5 数据契约：`api/contract.py` 原样输出 L4 schema；恢复率用 `eval/recovery.py` 从真实 PPL 派生，bits 从 `adapter_name` 派生（`prebuilt-fp16`=16、`wNaM`=N）；真实记录没有 `quality.recovery` / `scheme.bits` 字段。前端只消费该 JSON，不得直接读 SQLite。
+- L5 数据契约：`api/contract.py` 原样输出 L4 schema；恢复率用 `eval/recovery.py` 从真实 PPL 派生，bits 从 `adapter_name` 派生（`prebuilt-fp16`=16、`wNaM`=N）；真实记录没有 `quality.recovery` / `scheme.bits` 字段。前端只消费该 JSON，不得直接读 SQLite。恢复率的基线取**第一条** `prebuilt-fp16` evaluate 记录（`api/contract.py:52-55`）；库里没有基线时所有点 `recovery=None`（不是报错），恢复率可 >1.0（`eval/recovery.py:36-39`），别当成 bug。
 - 量化评估不能在量化进程内直接做：量化的 CUDA 状态会让后续加载失败。M1 用 `--quantize-only` → `os.execv` 新进程 → `Pipeline.resume()`；`PerplexityEvaluator(isolated=True)` 也可用子进程评估。
 
 ---
@@ -200,6 +201,6 @@ GGUF 路径的三条硬约束：① ctypes ABI 按 x86-64 布局钉死（`_Param
 |---|---|
 | 代码 tag | `v0.10.0`（M10，2026-11-29，代码提交 `2813139`）；`v0.9.0`（M8，2026-11-29，代码提交 `d945200`）；`v0.8.0`（M7，2026-11-27，代码提交 `1d2b06b`）；`v0.7.0`（M6，2026-11-27，代码提交 `715089d`）；`v0.6.0`（M5，2026-11-25）；`v0.5.0`（M4，2026-11-25）；`v0.4.0`（M3）；`v0.3.0`（M2）；`v0.2.0`（M1）；`v0.1.0`（M0） |
 | 当前阶段 | 阶段十二 M10 已交付 `v0.10.0`；阶段十三结项后维护卡挂起，`/start` 读到后停下等指派，不自动开工 |
-| 测试状态 | 154 个 unittest（其中 `tests/test_harness.py` 3、`tests/test_api.py` 6、`tests/test_api_http.py` 4；系统 python 6 skip = 1 GPU + 4 HTTP + 1 numpy；云端 8 skip；GPU 开关实测 1 通过）；前端 `npm test` 16/16；PR 门禁三步 PASS；覆盖率未采集 ⚠️ |
+| 测试状态 | 154 个 unittest（其中 `tests/test_harness.py` 3、`tests/test_api.py` 6、`tests/test_api_http.py` 4；系统 python 6 skip = 1 GPU + 4 HTTP + 1 numpy；GPU 开关实测 1 通过）；前端 `npm test` 16/16；PR 门禁三步 PASS；覆盖率未采集 ⚠️。注意：`tests/test_api.py:18` 在 `runs/m2-methods/crucible.db` 不存在时整类 6 项 skip（`runs/` gitignored，新 clone 会多 6 skip），此处 6/154 是本机 DB 在场的口径；「云端 8 skip」是 M8 旧口径，已不适用 |
 | Agent 验收报告原文 | M1–M10 八段报告 + `结项总览.md` 已归档到 `docs/记录/验收报告/`；M0 未归档 ⚠️；M10 报告随 `v0.10.0` 收尾归档 |
 | 本项目实测数据 | 真值统一在 `docs/记录/数据源手册.md` §8–§13（M2 / M4 AWQ / M5 / M6 离散度 / M7 逐层 / M8 云端 7B），本文不复述数字以免漂移。只记状态：M2 GPTQ 显著优于 RTN（M1 的 RTN 恢复率是方法下限）；M4 AWQ 未改善 GPTQ；M5 7B FP16 可跑但 ⚠️ 非可用配置、7B RTN ⚠️ 评测 OOM 无 PPL、3B GGUF 恢复率约 0.95；M6 组内极差小、FP16 基线不随 seed 变；M7 逐层真值已采；M8 24 GiB 云 GPU 上 7B FP16 / RTN / GPTQ / AWQ / GPTQ-g64 均成功、3B 无 offload 对照已补，M5 的 7B RTN ⚠️ 确认为本机 8 GiB 限制；M10 无新增量化指标，面板截图基于 m8-cloud 真实库（16 Run / 5 adapter / 140 逐层点）；逐层 FP16↔量化重建误差已裁决不做（⚠️ 未采集） |
